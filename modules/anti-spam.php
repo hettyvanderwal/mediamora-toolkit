@@ -2469,16 +2469,13 @@ function mediamora_antispam_maybe_send_nearmiss_alert() {
 // =====================================================================
 
 /**
- * Redenen die bij echte invoer kunnen voorkomen: een naam met een
- * underscore, cijfers of een domein, tekst die er onleesbaar uitziet en een
- * woord dat vaak terugkomt. Alleen met deze redenen kan een weigering op een
- * mens lijken. Elke andere reden niet, met name deze uit
- * MEDIAMORA_ANTISPAM_NOOIT_MENSELIJK.
+ * Redenen die bij echte invoer kunnen voorkomen: tekst die er onleesbaar
+ * uitziet en een woord dat vaak terugkomt. Alleen met deze redenen kan een
+ * weigering op een mens lijken. Elke andere reden niet, met name deze uit
+ * MEDIAMORA_ANTISPAM_NOOIT_MENSELIJK, en ook de redenen van de naamvelden
+ * niet (underscore, cijferreeks en domeinnaam in naamveld).
  */
 const MEDIAMORA_ANTISPAM_MENSELIJKE_REDENEN = array(
-	'underscore in naamveld',
-	'cijferreeks in naamveld',
-	'domeinnaam in naamveld',
 	'onleesbare tekst',
 	'herhaalde trefwoorden',
 );

@@ -18,8 +18,9 @@
  * WordPress 6.x: eerst het filter wp_mail, dan pre_wp_mail, dan
  * phpmailer_init, en wp_mail_failed of wp_mail_succeeded.
  *
- * MM_FORMULIERTEST_ONTVANGER is een constante. De gevallen zonder en met
- * hetzelfde adres als MM_MONITOR_ONTVANGER draaien daarom in een eigen proces.
+ * MM_FORMULIERTEST_ONTVANGER is een constante. De gevallen met een leeg adres
+ * en met hetzelfde adres als MM_MONITOR_ONTVANGER draaien daarom in een eigen
+ * proces. Het deel binnen gebruikt de standaard uit includes/ontvanger.php.
  */
 
 if ( 'cli' !== PHP_SAPI ) {
@@ -37,7 +38,7 @@ if ( 'vang' === $deel ) {
 
 if ( 'start' === $deel ) {
 	$code = 0;
-	foreach ( array( 'binnen', 'zonder', 'gelijk' ) as $onderdeel ) {
+	foreach ( array( 'binnen', 'leeg', 'gelijk' ) as $onderdeel ) {
 		$map = sys_get_temp_dir() . '/mm-formuliertest-' . getmypid() . '-' . $onderdeel;
 		@mkdir( $map . '/uploads/mediamora-antispam-testtest1234', 0777, true );
 
@@ -74,8 +75,9 @@ define( 'MM_MONITOR_ONTVANGER', 'hetty@mediamora.nl' );
 define( 'MM_TOOLKIT_VERSIE', '1.34.0' );
 define( 'MAINWP_CHILD_FILE', __FILE__ );
 
-if ( 'binnen' === $deel ) {
-	define( 'MM_FORMULIERTEST_ONTVANGER', 'formuliertest@mediamora.nl' );
+// Zoals in wp-config.php: vóór de plugin, dus de standaard geldt dan niet.
+if ( 'leeg' === $deel ) {
+	define( 'MM_FORMULIERTEST_ONTVANGER', '' );
 }
 if ( 'gelijk' === $deel ) {
 	define( 'MM_FORMULIERTEST_ONTVANGER', 'Hetty@Mediamora.nl' );
@@ -343,6 +345,7 @@ function mm_toolkit_onderhoudsklant() {
 }
 
 require __DIR__ . '/hulp/elementor-pro-nep.php';
+require dirname( __DIR__ ) . '/includes/ontvanger.php';
 require dirname( __DIR__ ) . '/modules/anti-spam.php';
 require dirname( __DIR__ ) . '/modules/formuliermonitor.php';
 require dirname( __DIR__ ) . '/includes/mainwp.php';
@@ -525,18 +528,20 @@ foreach ( array( 'elementor_pro/forms/submit_actions', 'elementor_pro/forms/reco
 }
 
 /* -------------------------------------------------------------------------
- * Delen zonder of met dezelfde ontvanger: alleen de mailroute
+ * Delen met een leeg of hetzelfde adres: alleen de mailroute
  * ---------------------------------------------------------------------- */
 
-if ( 'zonder' === $deel || 'gelijk' === $deel ) {
+if ( 'leeg' === $deel || 'gelijk' === $deel ) {
 	$GLOBALS['nep_paginas']   = array();
 	$GLOBALS['nep_templates'] = array();
+
+	klopt( MM_FORMULIERTEST_ONTVANGER, 'leeg' === $deel ? '' : 'Hetty@Mediamora.nl', $deel . ': wp-config.php gaat voor de standaard' );
 
 	$ronde = mm_formuliertest_ronde( false );
 	klopt( $ronde['mailroute']['uitkomst'], 'niet_getest', $deel . ': mailroute niet getest' );
 	klopt(
 		$ronde['mailroute']['melding'],
-		'zonder' === $deel ? 'MM_FORMULIERTEST_ONTVANGER is niet gezet' : 'MM_FORMULIERTEST_ONTVANGER is gelijk aan MM_MONITOR_ONTVANGER',
+		'leeg' === $deel ? 'MM_FORMULIERTEST_ONTVANGER is leeg' : 'MM_FORMULIERTEST_ONTVANGER is gelijk aan MM_MONITOR_ONTVANGER',
 		$deel . ': reden vastgelegd'
 	);
 	klopt( $GLOBALS['aangeboden'], array(), $deel . ': geen mail via wp_mail' );
@@ -548,6 +553,8 @@ if ( 'zonder' === $deel || 'gelijk' === $deel ) {
 /* -------------------------------------------------------------------------
  * 1. Het vaste moment
  * ---------------------------------------------------------------------- */
+
+klopt( MM_FORMULIERTEST_ONTVANGER, 'formuliertest@mediamora.nl', '1: standaardadres voor de mailroute uit includes/ontvanger.php' );
 
 $v = mm_formuliertest_verschuiving( 'voorbeeld.nl' );
 klopt( $v, mm_formuliertest_verschuiving( 'voorbeeld.nl' ), '1: vast per domein' );
@@ -676,6 +683,11 @@ klopt(
 );
 klopt( mm_formuliertest_waarden( array( veld( 'pw', 'text', 'Postcode en woonplaats' ) ) ), array( 'pw' => '9700 AA Groningen' ), '4: postcode en plaats in één veld' );
 klopt( mm_formuliertest_waarden( array( veld( 'a', 'number', 'Aantal' ) ) ), array( 'a' => '1' ), '4: getal zonder minimum: 1' );
+klopt(
+	mm_formuliertest_waarden( array( veld( 'vraag', 'textarea', 'Vraag' ), veld( 'opmerking', 'textarea', 'Opmerking' ), veld( 'extra', 'textarea', 'Extra' ) ) ),
+	array( 'vraag' => 'Automatische maandelijkse test van Mediamora, niet beantwoorden.', 'opmerking' => 'test', 'extra' => 'test' ),
+	'4: alleen het eerste tekstvak krijgt de testzin, de volgende test'
+);
 klopt( mm_formuliertest_waarden( array( veld( 'cv', 'upload', 'Cv', array( 'required' => 'true' ) ) ) ), 'verplicht uploadveld (Cv)', '4: verplichte upload niet te testen' );
 klopt( mm_formuliertest_waarden( array( veld( 'ts', 'turnstile', '' ) ) ), 'captcha (turnstile)', '4: Turnstile niet te testen' );
 klopt( mm_formuliertest_waarden( array( veld( 'hc', 'hcaptcha', '' ) ) ), 'captcha (hcaptcha)', '4: hCaptcha niet te testen' );
@@ -785,6 +797,18 @@ $d->data[19]     = array( formulier( 'eigen', 'Eigen domein', array( veld( 'name
 $uit             = mm_formuliertest_test( array( 'post_id' => 19, 'form_id' => 'eigen' ) + $kandidaat );
 klopt( array( $uit['uitkomst'], $uit['reden'] ), array( 'geweigerd', 'noemt eigen domeinnaam (veld mail)' ), '6: geweigerd op de inhoud, met reden en veld' );
 $GLOBALS['home'] = 'https://www.voorbeeld.nl';
+
+// Twee verplichte tekstvakken: niet geweigerd als dubbele inhoud (check 3).
+$twee        = array( veld( 'name', 'text', 'Naam' ), veld( 'email', 'email', 'E-mail' ), veld( 'vraag', 'textarea', 'Vraag', array( 'required' => 'true' ) ), veld( 'opmerking', 'textarea', 'Opmerking', array( 'required' => 'true' ) ) );
+$d->data[20] = array( formulier( 'twee', 'Twee tekstvakken', $twee ) );
+$kt          = array( 'post_id' => 20, 'form_id' => 'twee' ) + $kandidaat;
+$uit         = mm_formuliertest_test( $kt );
+klopt( array( $uit['uitkomst'], $uit['reden'] ), array( 'geslaagd', null ), '6: twee tekstvakken: geslaagd, niet geweigerd als dubbele inhoud' );
+// Ter controle: met de testzin in allebei weigert de anti-spam wel.
+$dubbel              = mm_formuliertest_waarden( $twee );
+$dubbel['opmerking'] = $dubbel['vraag'];
+$uit                 = mm_formuliertest_verstuur( $kt, mm_formuliertest_formulier( $kt ), $dubbel, array( 'email' ) );
+klopt( array( $uit['uitkomst'], false !== strpos( (string) $uit['reden'], 'dubbele inhoud' ) ), array( 'geweigerd', true ), '6: controle: dezelfde testzin in beide tekstvakken is dubbele inhoud' );
 mm_formuliertest_bezig( false );
 
 klopt( file_exists( mediamora_antispam_log_file() ), false, '6: ook na een weigering niets in log.txt' );
@@ -891,7 +915,8 @@ $json   = json_encode( $status );
 klopt( $status['schema'], 2, '9: schema 2' );
 klopt( array_keys( $status ), array( 'schema', 'toolkit_versie', 'onderhoudsklant', 'formuliermonitor', 'anti_spam', 'testinzending' ), '9: dezelfde sleutels als schema 1' );
 klopt( array_keys( $status['formuliermonitor'] ), array( 'aan', 'storing', 'laatste_fout', 'laatste_geslaagde_mail', 'log' ), '9: formuliermonitor gelijk aan schema 1' );
-klopt( array_keys( $status['testinzending'] ), array( 'laatste_ronde', 'handmatig', 'volgende_ronde', 'totaal', 'mailroute', 'formulieren' ), '9: sleutels testinzending' );
+klopt( array_keys( $status['testinzending'] ), array( 'laatste_ronde', 'handmatig', 'volgende_ronde', 'totaal', 'reden', 'mailroute', 'formulieren' ), '9: sleutels testinzending' );
+klopt( $status['testinzending']['reden'], null, '9: reden alleen bij een afgebroken ronde' );
 klopt( array_keys( $status['testinzending']['formulieren'][0] ), array( 'pagina', 'formulier', 'uitkomst', 'reden' ), '9: sleutels per formulier' );
 klopt( array_keys( $status['testinzending']['mailroute'] ), array( 'uitkomst', 'melding' ), '9: sleutels mailroute' );
 klopt( $status['testinzending']['totaal'], 'mislukt', '9: totaal' );
@@ -902,5 +927,82 @@ foreach ( array( 'Hetty', 'hetty@mediamora.nl', '0612345678', '9700 AA', 'Gronin
 	klopt( false !== stripos( $json, $waarde ), false, '9: geen ingevulde waarde in de sync: ' . $waarde );
 }
 klopt( false !== strpos( serialize( get_option( MM_FORMULIERTEST_OPTIE ) ), 'Hetty' ), false, '9: ook niet in de bewaarde uitkomst' );
+
+/* -------------------------------------------------------------------------
+ * 10. Mislukte en afgebroken pogingen
+ * ---------------------------------------------------------------------- */
+
+array_map( 'unlink', vangmails() );
+$GLOBALS['nep_paginas']   = array( 10 );
+$GLOBALS['nep_templates'] = array();
+$huidig                   = mm_formuliertest_huidige_ronde( time(), 'voorbeeld.nl' );
+
+// Een poging van een eerdere maand telt niet.
+$GLOBALS['opties'][ MM_FORMULIERTEST_MAAND ]    = '2000-01';
+$GLOBALS['opties'][ MM_FORMULIERTEST_POGINGEN ] = array( 'ronde' => '2000-01', 'aantal' => 3 );
+klopt( mm_formuliertest_pogingen( $huidig ), 0, '10: pogingen van een eerdere maand tellen niet' );
+
+// Een ronde die afbreekt (in het echt een fatale fout of een time-out): de
+// poging telt al voordat de ronde begint.
+$breek = function () {
+	throw new Error( 'Allowed memory size exhausted' );
+};
+add_filter( 'wp_mail', $breek );
+try {
+	mm_formuliertest_maandelijks();
+} catch ( Error $e ) {
+	unset( $e );
+}
+remove_filter( 'wp_mail', $breek );
+klopt( mm_formuliertest_pogingen( $huidig ), 1, '10: afgebroken ronde telt als poging' );
+klopt( get_option( MM_FORMULIERTEST_MAAND ), '2000-01', '10: na een afgebroken ronde nog niet gedaan' );
+
+// Er loopt al een ronde: elke poging telt, en over een kwartier opnieuw.
+$GLOBALS['opties'][ MM_FORMULIERTEST_SLOT ] = time();
+for ( $i = 2; $i <= 3; $i++ ) {
+	mm_formuliertest_maandelijks();
+	klopt( mm_formuliertest_pogingen( $huidig ), $i, '10: poging ' . $i . ' geteld' );
+	$over = wp_next_scheduled( MM_FORMULIERTEST_HOOK ) - time();
+	klopt( $over > 14 * MINUTE_IN_SECONDS && $over <= 15 * MINUTE_IN_SECONDS, true, '10: na poging ' . $i . ' over een kwartier opnieuw' );
+}
+klopt( get_option( MM_FORMULIERTEST_MAAND ), '2000-01', '10: na drie pogingen nog niet gedaan' );
+klopt( vangmails(), array(), '10: na drie pogingen nog geen melding' );
+
+// De vierde keer: geen poging meer, maar één melding.
+$GLOBALS['aangeboden']   = array();
+$GLOBALS['nep_gedraaid'] = array();
+mm_formuliertest_maandelijks();
+$ronde = get_option( MM_FORMULIERTEST_OPTIE );
+klopt( array( $ronde['totaal'], $ronde['reden'], $ronde['formulieren'], $ronde['handmatig'] ), array( 'mislukt', 'ronde afgebroken', array(), false ), '10: vastgelegd als afgebroken ronde' );
+klopt( $GLOBALS['nep_gedraaid'], array(), '10: geen nieuwe poging, geen formulier getest' );
+klopt( $GLOBALS['aangeboden'], array(), '10: geen mailroute' );
+$mails = vangmails();
+klopt( count( $mails ), 1, '10: één melding' );
+$melding = $mails ? file_get_contents( $mails[0] ) : '';
+klopt( 1 === preg_match( '/^To: hetty@mediamora\.nl\r?$/m', $melding ), true, '10: melding naar MM_MONITOR_ONTVANGER' );
+klopt( false !== strpos( $melding, 'X-Mediamora-Status: formuliertest-mislukt' ), true, '10: kop formuliertest-mislukt' );
+klopt( false !== strpos( $melding, 'Subject: [Formuliermonitor] voorbeeld.nl: formuliertest mislukt' ), true, '10: onderwerp melding' );
+klopt( false !== strpos( $melding, 'Reden: ronde afgebroken' ), true, '10: reden ronde afgebroken in de melding' );
+klopt( false !== strpos( $melding, '3 keer niet afgekomen' ), true, '10: aantal pogingen in de melding' );
+klopt( $ronde['gemeld'], true, '10: gemeld vastgelegd' );
+klopt( get_option( MM_FORMULIERTEST_MAAND ), $huidig, '10: deze maand telt als gedaan' );
+klopt( get_option( MM_FORMULIERTEST_POGINGEN ), false, '10: pogingen opgeruimd' );
+klopt( wp_next_scheduled( MM_FORMULIERTEST_HOOK ), mm_formuliertest_volgende( time(), 'voorbeeld.nl' ), '10: volgende ronde op het vaste moment' );
+
+$status = mm_formuliertest_sync_status();
+klopt( array( $status['totaal'], $status['reden'], $status['formulieren'] ), array( 'mislukt', 'ronde afgebroken', array() ), '10: afgebroken in de sync' );
+
+mm_formuliertest_maandelijks();
+klopt( count( vangmails() ), 1, '10: daarna in dezelfde maand geen tweede melding' );
+unset( $GLOBALS['opties'][ MM_FORMULIERTEST_SLOT ] );
+
+// Lukt de ronde bij de tweede poging, dan geen melding en de pogingen weg.
+array_map( 'unlink', vangmails() );
+$GLOBALS['opties'][ MM_FORMULIERTEST_MAAND ]    = '2000-01';
+$GLOBALS['opties'][ MM_FORMULIERTEST_POGINGEN ] = array( 'ronde' => $huidig, 'aantal' => 1 );
+mm_formuliertest_maandelijks();
+klopt( get_option( MM_FORMULIERTEST_OPTIE )['reden'], null, '10: tweede poging gelukt: een gewone ronde' );
+klopt( array( get_option( MM_FORMULIERTEST_MAAND ), get_option( MM_FORMULIERTEST_POGINGEN ) ), array( $huidig, false ), '10: tweede poging gelukt: gedaan en pogingen opgeruimd' );
+klopt( vangmails(), array(), '10: tweede poging gelukt: geen melding' );
 
 klaar();

@@ -55,6 +55,14 @@ const MM_FORMULIERTEST_SLOT  = 'mm_formuliertest_slot';
 const MM_FORMULIERTEST_MAX   = 10;
 
 /**
+ * De pogingen van de maandelijkse ronde in deze maand. Na zoveel mislukte
+ * of afgebroken pogingen komt er geen nieuwe meer, maar één melding.
+ */
+const MM_FORMULIERTEST_POGINGEN     = 'mm_formuliertest_pogingen';
+const MM_FORMULIERTEST_MAX_POGINGEN = 3;
+const MM_FORMULIERTEST_AFGEBROKEN   = 'ronde afgebroken';
+
+/**
  * Het venster aan het begin van de maand, in seconden: 72 uur.
  */
 const MM_FORMULIERTEST_VENSTER = 259200;
@@ -88,7 +96,8 @@ const MM_FORMULIERTEST_WAARDEN = array(
 );
 
 // Het adres voor de mailroute, MM_FORMULIERTEST_ONTVANGER, staat in
-// wp-config.php. Zonder die constante wordt de mailroute niet getest.
+// includes/ontvanger.php en is per site te overschrijven in wp-config.php.
+// Leeg gezet wordt de mailroute niet getest.
 
 
 /* -------------------------------------------------------------------------
@@ -260,14 +269,41 @@ function mm_formuliertest_inplannen() {
 /**
  * De maandelijkse ronde. Draait niet twee keer voor dezelfde maand, ook niet
  * als het vangnet en het event elkaar kruisen.
+ *
+ * Elke poging telt mee voordat de ronde begint, zodat ook een ronde die
+ * afbreekt (een fatale fout of een time-out) meetelt. Na
+ * MM_FORMULIERTEST_MAX_POGINGEN pogingen die niet afkwamen, omdat er al een
+ * ronde liep of omdat de ronde afbrak, komt er deze maand geen nieuwe poging
+ * meer, maar één melding.
  */
 function mm_formuliertest_maandelijks() {
 	$nu     = time();
 	$domein = mm_monitor_domein();
 	$ronde  = mm_formuliertest_huidige_ronde( $nu, $domein );
 
-	if ( get_option( MM_FORMULIERTEST_MAAND, '' ) !== $ronde && null !== mm_formuliertest_ronde( false ) ) {
-		update_option( MM_FORMULIERTEST_MAAND, $ronde, true );
+	if ( get_option( MM_FORMULIERTEST_MAAND, '' ) !== $ronde ) {
+		$pogingen = mm_formuliertest_pogingen( $ronde );
+
+		if ( $pogingen >= MM_FORMULIERTEST_MAX_POGINGEN ) {
+			mm_formuliertest_afgebroken( $pogingen );
+			update_option( MM_FORMULIERTEST_MAAND, $ronde, true );
+		} else {
+			update_option(
+				MM_FORMULIERTEST_POGINGEN,
+				array(
+					'ronde'  => $ronde,
+					'aantal' => $pogingen + 1,
+				),
+				false
+			);
+			if ( null !== mm_formuliertest_ronde( false ) ) {
+				update_option( MM_FORMULIERTEST_MAAND, $ronde, true );
+			}
+		}
+
+		if ( get_option( MM_FORMULIERTEST_MAAND, '' ) === $ronde ) {
+			delete_option( MM_FORMULIERTEST_POGINGEN );
+		}
 	}
 
 	wp_clear_scheduled_hook( MM_FORMULIERTEST_HOOK );
@@ -277,6 +313,51 @@ function mm_formuliertest_maandelijks() {
 		// Er liep al een ronde (handmatig); over een kwartier opnieuw.
 		wp_schedule_single_event( $nu + 15 * MINUTE_IN_SECONDS, MM_FORMULIERTEST_HOOK );
 	}
+}
+
+
+/**
+ * Het aantal pogingen dat al gedaan is voor deze ronde. Pogingen van een
+ * eerdere maand tellen niet.
+ *
+ * @param string $ronde Zie mm_formuliertest_huidige_ronde().
+ * @return int
+ */
+function mm_formuliertest_pogingen( $ronde ) {
+	$pogingen = get_option( MM_FORMULIERTEST_POGINGEN, array() );
+	if ( ! is_array( $pogingen ) || ! isset( $pogingen['ronde'], $pogingen['aantal'] ) || $ronde !== $pogingen['ronde'] ) {
+		return 0;
+	}
+	return (int) $pogingen['aantal'];
+}
+
+/**
+ * Legt een afgebroken ronde vast als de laatste ronde en stuurt één
+ * melding. Zonder formulieren: die zijn niet getest.
+ *
+ * @param int $pogingen
+ * @return array De vastgelegde ronde.
+ */
+function mm_formuliertest_afgebroken( $pogingen ) {
+	$uitkomst = array(
+		'tijd'        => time(),
+		'handmatig'   => false,
+		'totaal'      => 'mislukt',
+		'reden'       => MM_FORMULIERTEST_AFGEBROKEN,
+		'pogingen'    => (int) $pogingen,
+		'mailroute'   => array(
+			'uitkomst' => 'niet_getest',
+			'melding'  => null,
+		),
+		'formulieren' => array(),
+		'gemeld'      => null,
+	);
+
+	$uitkomst['gemeld'] = mm_formuliertest_melding( $uitkomst );
+
+	update_option( MM_FORMULIERTEST_OPTIE, $uitkomst, false );
+
+	return $uitkomst;
 }
 
 
@@ -330,6 +411,7 @@ function mm_formuliertest_ronde( $handmatig ) {
 		'tijd'        => time(),
 		'handmatig'   => (bool) $handmatig,
 		'totaal'      => mm_formuliertest_totaal( $formulieren, $mailroute ),
+		'reden'       => null,
 		'mailroute'   => $mailroute,
 		'formulieren' => $formulieren,
 		'gemeld'      => null,
@@ -775,6 +857,10 @@ function mm_formuliertest_waarden( $velden ) {
 	$w       = MM_FORMULIERTEST_WAARDEN;
 	$waarden = array();
 
+	// Alleen het eerste tekstvak krijgt de testzin. Dezelfde lange tekst in
+	// twee velden weigert de anti-spam als dubbele inhoud (check 3).
+	$bericht = false;
+
 	foreach ( $velden as $veld ) {
 
 		if ( ! is_array( $veld ) || ! isset( $veld['custom_id'] ) ) {
@@ -801,7 +887,8 @@ function mm_formuliertest_waarden( $velden ) {
 				$waarden[ $id ] = $w['telefoon'];
 				break;
 			case 'textarea':
-				$waarden[ $id ] = $w['bericht'];
+				$waarden[ $id ] = $bericht ? $w['tekst'] : $w['bericht'];
+				$bericht        = true;
 				break;
 			case 'url':
 				$waarden[ $id ] = 'https://mediamora.nl';
@@ -1227,7 +1314,7 @@ function mm_formuliertest_mailroute() {
 	if ( '' === $ontvanger ) {
 		return array(
 			'uitkomst' => 'niet_getest',
-			'melding'  => 'MM_FORMULIERTEST_ONTVANGER is niet gezet',
+			'melding'  => 'MM_FORMULIERTEST_ONTVANGER is leeg',
 		);
 	}
 	if ( ! is_email( $ontvanger ) ) {
@@ -1324,6 +1411,17 @@ function mm_formuliertest_melding( $ronde ) {
 	$body[] = sprintf( 'Site:  %s', $domein );
 	$body[] = sprintf( 'Ronde: %s (%s)%s', wp_date( 'Y-m-d H:i:s', $ronde['tijd'] ), wp_timezone_string(), $ronde['handmatig'] ? ', handmatig gestart' : '' );
 	$body[] = '';
+
+	if ( ! empty( $ronde['reden'] ) ) {
+		$body[] = sprintf( 'Reden: %s', $ronde['reden'] );
+		$body[] = '';
+		$body[] = sprintf( 'De maandelijkse ronde is %d keer niet afgekomen: er liep al een ronde, of de ronde brak af (bijvoorbeeld een fatale fout of een time-out). Deze maand komt er geen nieuwe poging meer; de volgende ronde is op het vaste moment van volgende maand.', $ronde['pogingen'] );
+		$body[] = '';
+		$body[] = 'Starten met de knop Nu testen op het tabblad Mediamora of met wp mediamora formuliertest kan wel.';
+
+		return mm_monitor_mail( sprintf( '[Formuliermonitor] %s: formuliertest mislukt', $domein ), $body, 'formuliertest-mislukt' );
+	}
+
 	$body[] = 'Formulieren:';
 
 	if ( ! $ronde['formulieren'] ) {
@@ -1372,6 +1470,7 @@ function mm_formuliertest_sync_status() {
 			'handmatig'      => false,
 			'volgende_ronde' => $volgende ? wp_date( DATE_ATOM, $volgende ) : null,
 			'totaal'         => 'niet_getest',
+			'reden'          => null,
 			'mailroute'      => null,
 			'formulieren'    => array(),
 		);
@@ -1392,6 +1491,7 @@ function mm_formuliertest_sync_status() {
 		'handmatig'      => ! empty( $ronde['handmatig'] ),
 		'volgende_ronde' => $volgende ? wp_date( DATE_ATOM, $volgende ) : null,
 		'totaal'         => (string) $ronde['totaal'],
+		'reden'          => empty( $ronde['reden'] ) ? null : (string) $ronde['reden'],
 		'mailroute'      => array(
 			'uitkomst' => (string) $ronde['mailroute']['uitkomst'],
 			'melding'  => null === $ronde['mailroute']['melding'] ? null : (string) $ronde['mailroute']['melding'],
@@ -1434,7 +1534,7 @@ function mm_formuliertest_status_regel() {
 		return esc_html( 'Formuliertest nog niet gedraaid' . $na );
 	}
 
-	$tekst = sprintf( 'Formuliertest %s: %s%s', wp_date( 'j M', (int) $ronde['tijd'] ), mm_formuliertest_uitkomst_tekst( $ronde['totaal'] ), $na );
+	$tekst = sprintf( 'Formuliertest %s: %s%s%s', wp_date( 'j M', (int) $ronde['tijd'] ), mm_formuliertest_uitkomst_tekst( $ronde['totaal'] ), ! empty( $ronde['reden'] ) ? ' (' . $ronde['reden'] . ')' : '', $na );
 
 	return 'mislukt' === $ronde['totaal'] ? '<span style="color:#b32d2e;">' . esc_html( $tekst ) . '</span>' : esc_html( $tekst );
 }
@@ -1462,10 +1562,10 @@ function mm_formuliertest_overzicht() {
 	if ( ! is_array( $ronde ) || empty( $ronde['tijd'] ) ) {
 		echo '<p>Nog niet gedraaid.</p>';
 	} else {
-		echo '<p>Laatste ronde ' . esc_html( wp_date( 'j F Y, H:i', (int) $ronde['tijd'] ) ) . ( $ronde['handmatig'] ? ' (handmatig)' : '' ) . ': <strong>' . esc_html( mm_formuliertest_uitkomst_tekst( $ronde['totaal'] ) ) . '</strong>.</p>';
+		echo '<p>Laatste ronde ' . esc_html( wp_date( 'j F Y, H:i', (int) $ronde['tijd'] ) ) . ( $ronde['handmatig'] ? ' (handmatig)' : '' ) . ': <strong>' . esc_html( mm_formuliertest_uitkomst_tekst( $ronde['totaal'] ) ) . '</strong>' . ( ! empty( $ronde['reden'] ) ? ' (' . esc_html( $ronde['reden'] ) . ')' : '' ) . '.</p>';
 		echo '<table class="widefat striped" style="max-width:900px;"><thead><tr><th>Pagina</th><th>Formulier</th><th>Uitkomst</th><th>Reden</th></tr></thead><tbody>';
 		if ( ! $ronde['formulieren'] ) {
-			echo '<tr><td colspan="4">Geen formulieren met een mailactie gevonden.</td></tr>';
+			echo '<tr><td colspan="4">' . ( ! empty( $ronde['reden'] ) ? 'Geen formulieren getest.' : 'Geen formulieren met een mailactie gevonden.' ) . '</td></tr>';
 		}
 		foreach ( $ronde['formulieren'] as $formulier ) {
 			$kleur = mm_formuliertest_mislukt( $formulier['uitkomst'] ) ? ' style="color:#b32d2e;"' : '';
@@ -1516,7 +1616,7 @@ function mm_formuliertest_cli( $args, $assoc_args ) {
 	if ( null === $status['laatste_ronde'] ) {
 		WP_CLI::log( 'Nog niet gedraaid.' );
 	} else {
-		WP_CLI::log( sprintf( 'Ronde %s%s', $status['laatste_ronde'], $status['handmatig'] ? ' (handmatig)' : '' ) );
+		WP_CLI::log( sprintf( 'Ronde %s%s%s', $status['laatste_ronde'], $status['handmatig'] ? ' (handmatig)' : '', null !== $status['reden'] ? ': ' . $status['reden'] : '' ) );
 		foreach ( $status['formulieren'] as $formulier ) {
 			WP_CLI::log(
 				sprintf(

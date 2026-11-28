@@ -503,5 +503,6 @@ function mm_monitor_opruimen() {
 	delete_option( MM_FORMULIERTEST_OPTIE );
 	delete_option( MM_FORMULIERTEST_MAAND );
 	delete_option( MM_FORMULIERTEST_SLOT );
+	delete_option( MM_FORMULIERTEST_POGINGEN );
 	wp_unschedule_hook( MM_FORMULIERTEST_HOOK );
 }
