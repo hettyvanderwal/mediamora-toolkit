@@ -202,9 +202,14 @@ $goed = array( 'mail' => 'geldig', 'links' => 0, 'latijn' => true );
 
 $test( 'constanten: nooit menselijk staat niet in de menselijke redenen', array() === array_intersect( MEDIAMORA_ANTISPAM_NOOIT_MENSELIJK, MEDIAMORA_ANTISPAM_MENSELIJKE_REDENEN ) );
 
-foreach ( array( 'underscore in naamveld', 'cijferreeks in naamveld', 'domeinnaam in naamveld', 'onleesbare tekst', 'herhaalde trefwoorden' ) as $reden ) {
+$test( 'constanten: alleen onleesbare tekst en herhaalde trefwoorden', array( 'onleesbare tekst', 'herhaalde trefwoorden' ) === MEDIAMORA_ANTISPAM_MENSELIJKE_REDENEN );
+foreach ( array( 'onleesbare tekst', 'herhaalde trefwoorden' ) as $reden ) {
 	$test( 'menselijk: ' . $reden, mediamora_antispam_lijkt_menselijk( array( $reden ), $goed ) );
 }
+foreach ( array( 'underscore in naamveld', 'cijferreeks in naamveld', 'domeinnaam in naamveld' ) as $reden ) {
+	$test( 'niet menselijk: ' . $reden, ! mediamora_antispam_lijkt_menselijk( array( $reden ), $goed ) );
+}
+$test( 'niet menselijk: naamveld samen met onleesbare tekst', ! mediamora_antispam_lijkt_menselijk( array( 'onleesbare tekst', 'underscore in naamveld' ), $goed ) );
 $test( 'menselijk: twee menselijke redenen', mediamora_antispam_lijkt_menselijk( array( 'onleesbare tekst', 'herhaalde trefwoorden' ), $goed ) );
 
 foreach ( MEDIAMORA_ANTISPAM_NOOIT_MENSELIJK as $reden ) {
@@ -226,7 +231,7 @@ $test( 'postcode en onleesbare tekst: menselijk', mediamora_antispam_lijkt_mense
 // Echte inzendingen uit de bestaande tests, via de validatie.
 insturen( 'NAYUYUTY1354024NEWETREWT' );
 $r = mediamora_antispam_lees_regel( laatste_regel() );
-$test( 'NAYUYUTY1354024NEWETREWT met geldig adres: menselijk', 'cijferreeks in naamveld' === $r['reden'] && mediamora_antispam_lijkt_menselijk( array( $r['reden'] ), $r['kenmerken'] ) );
+$test( 'NAYUYUTY1354024NEWETREWT met geldig adres: niet menselijk', 'cijferreeks in naamveld' === $r['reden'] && ! mediamora_antispam_lijkt_menselijk( array( $r['reden'] ), $r['kenmerken'] ) );
 insturen( 'onhour.ru' );
 $r = mediamora_antispam_lees_regel( laatste_regel() );
 $test( 'onhour.ru: domein in de naam, maar een link: niet menselijk', 'domeinnaam in naamveld' === $r['reden'] && ! mediamora_antispam_lijkt_menselijk( array( $r['reden'] ), $r['kenmerken'] ) );
@@ -246,8 +251,10 @@ $k  = ' | kenmerken: mail=geldig links=0 latijn=ja';
 
 // Twaalf menselijke, een per uur; de nieuwste eerst verwacht.
 for ( $i = 1; $i <= 12; $i++ ) {
-	$l[] = mediamora_antispam_log_time( $nu - $i * HOUR_IN_SECONDS ) . ' | veld: name (text) | reden: underscore in naamveld | waarde: GEHEIM' . $i . '_x | formulier: Contact (abc1234)' . $k;
+	$l[] = mediamora_antispam_log_time( $nu - $i * HOUR_IN_SECONDS ) . ' | veld: message (textarea) | reden: herhaalde trefwoorden | waarde: GEHEIM' . $i . ' x | formulier: Contact (abc1234)' . $k;
 }
+// Naamveld met geldig adres: telt mee, maar niet als menselijk.
+$l[] = mediamora_antispam_log_time( $nu - DAY_IN_SECONDS ) . ' | veld: name (text) | reden: underscore in naamveld | waarde: GEHEIM_x | formulier: Contact (abc1234)' . $k;
 // Eén inzending met twee regels (dubbele inhoud): één weigering.
 $l[] = mediamora_antispam_log_time( $nu - 2 * DAY_IN_SECONDS ) . ' | veld: a (n.v.t.) | reden: dubbele inhoud | waarde: GEHEIM lang | formulier: Offerte (x1)' . $k;
 $l[] = mediamora_antispam_log_time( $nu - 2 * DAY_IN_SECONDS ) . ' | veld: b (n.v.t.) | reden: dubbele inhoud | waarde: GEHEIM lang | formulier: Offerte (x1)' . $k;
@@ -267,13 +274,13 @@ $json = json_encode( $s );
 
 $test( 'sleutels', array( 'periode', 'totaal', 'menselijk', 'postcode', 'menselijke' ) === array_keys( $s ) );
 $test( 'periode van dertig dagen', 30 === $s['periode']['dagen'] && wp_date( DATE_ATOM, $nu ) === $s['periode']['tot'] && wp_date( DATE_ATOM, $nu - 30 * DAY_IN_SECONDS ) === $s['periode']['van'] );
-$test( 'totaal: 12 + 1 + 1 + 1 + 1, buiten de periode niet (' . $s['totaal'] . ')', 16 === $s['totaal'] );
-$test( 'menselijk: 12 en de oude regel (' . $s['menselijk'] . ')', 13 === $s['menselijk'] );
+$test( 'totaal: 12 + 1 + 1 + 1 + 1 + 1, buiten de periode niet (' . $s['totaal'] . ')', 17 === $s['totaal'] );
+$test( 'menselijk: 12 en de oude regel, het naamveld niet (' . $s['menselijk'] . ')', 13 === $s['menselijk'] );
 $test( 'postcode apart (' . $s['postcode'] . ')', 1 === $s['postcode'] );
 $test( 'hooguit tien in de lijst', 10 === count( $s['menselijke'] ) );
 $test( 'per weigering alleen tijd, formulier en reden', array( 'tijd', 'formulier', 'reden' ) === array_keys( $s['menselijke'][0] ) );
 $test( 'nieuwste eerst', wp_date( DATE_ATOM, $nu - HOUR_IN_SECONDS ) === $s['menselijke'][0]['tijd'] && wp_date( DATE_ATOM, $nu - 10 * HOUR_IN_SECONDS ) === $s['menselijke'][9]['tijd'] );
-$test( 'formulier en reden', 'Contact (abc1234)' === $s['menselijke'][0]['formulier'] && 'underscore in naamveld' === $s['menselijke'][0]['reden'] );
+$test( 'formulier en reden', 'Contact (abc1234)' === $s['menselijke'][0]['formulier'] && 'herhaalde trefwoorden' === $s['menselijke'][0]['reden'] );
 $test( 'geen ingevulde waarden in de samenvatting', false === strpos( $json, 'GEHEIM' ) && false === strpos( $json, '122551' ) && false === strpos( $json, 'xkqzvbnmwrt' ) );
 
 // Zonder log.
