@@ -291,6 +291,8 @@ Een **naamveld** is een tekstveld (`text`) met veld-ID `name`, of met naam, voor
 
 Voor de domeinnaam geldt dezelfde lijst met domeinen als bij de links, plus alles met `www.` of `http(s)://`. Een voorletter met een punt telt niet als domein, zodat `J.de Vries` mag.
 
+Sinds 1.35.0 weegt de check op onleesbare tekst (`mediamora_gibberish_score()`) in een naamveld anders. Die check weigert bij 2 van de 3 signalen: (1) klinker-ratio onder 0,25, (2) 4 of meer hoofdletterwisselingen binnen een woord, (3) geen spatie of leesteken bij 12 of meer letters. In een naamveld telt signaal 3 alleen als er ook een hoofdletterwissel binnen een woord in zit. Een normaal geschreven naam (alleen kleine letters, alleen hoofdletters of Titel-Case per woord) krijgt signaal 3 dus niet, zodat een lange achternaam als `Schwarzschild` of `Smythsbrandt` hooguit een twijfelgeval wordt. `AlexanderGoK` en `AKKEPRjvrlCuLFpl` blijven geweigerd. De lus bepaalt eerst of het veld een naamveld is en geeft dat mee; de vangnetcheck gebruikt dezelfde score. In alle velden telt de y sinds 1.35.0 als klinker, zodat namen als `Ricky` of `Wytske` met een korte achternaam geen twijfelgeval meer zijn.
+
 Een berichtveld (`textarea`) met niets anders dan één link, zoals `http://47kg.kr/`, wordt geweigerd met reden `bericht is alleen een link` (`reject_textarea_only_url`, standaard aan). Dat gebeurt in `mediamora_has_link_injection()`, vóór de drempel voor het aantal links.
 
 Een **profielveld** is een veld met Website, Instagram of LinkedIn in het label (of de placeholder als het label leeg is), een veld met een webadres als placeholder, of een waarde die met `@` begint. Daar hoort een domein of accountnaam in, dus geen check op onleesbare tekst en geen vangnetregel "link in kort veld". De andere checks blijven gelden, zoals te veel links, BBCode en verkorte links.
@@ -595,6 +597,13 @@ Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit e
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts.
 
 ## Wijzigingen
+
+### 1.35.0
+
+- Anti-spam: minder vals alarm op echte namen in naamvelden. In een naamveld telt het signaal "geen spatie of leesteken bij 12 of meer letters" van de check op onleesbare tekst alleen nog mee als er een hoofdletterwissel binnen een woord in zit. Lange achternamen in een los achternaamveld (`Schwarzschild`, `Vanderschrift`, `Smythsbrandt`) werden eerst geweigerd en zijn nu hooguit een twijfelgeval. De checks op underscore, cijferreeks en domeinnaam in naamvelden zijn ongewijzigd. Zie "Anti-spam: naamvelden en profielvelden".
+- Anti-spam: de y telt als klinker in de klinker-ratio, in alle velden. Namen met een y gaven onterecht een twijfelmail.
+- `mediamora_gibberish_score()` heeft een tweede parameter `$is_name_field` (standaard `false`).
+- Testgevallen in `tests/anti-spam-naamvelden.php`.
 
 ### 1.34.0
 
