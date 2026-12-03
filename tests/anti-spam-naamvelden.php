@@ -210,7 +210,7 @@ function twijfel( $waarde ) {
 	return file_exists( $bestand ) && '' !== trim( (string) file_get_contents( $bestand ) );
 }
 
-foreach ( array( 'Ricky Kamphorst', 'Wytske Brandsma', 'Christel Verbiesen' ) as $naam ) {
+foreach ( array( 'Jory Klamp', 'Wytske Brandsma', 'Christel Verbiesen' ) as $naam ) {
 	$test( "naamveld: $naam mag", ! geweigerd( $naam, 'Naam', 'text', 'name' ) );
 	$test( "naamveld: $naam geen twijfelgeval", ! twijfel( $naam ) );
 }
@@ -224,8 +224,9 @@ $test( 'gewoon tekstveld: Schwarzschild blijft geweigerd', geweigerd( 'Schwarzsc
 
 // De score zelf: y telt als klinker, signaal 3 in een naamveld alleen bij
 // een hoofdletterwissel binnen een woord.
-$score = mediamora_gibberish_score( 'Ricky Kamphorst' );
-$test( 'y telt als klinker', abs( $score['vowel_ratio'] - 4 / 14 ) < 0.0001 );
+// Jory Klamp: 9 letters, met de y 3 klinkers (0,33), zonder 2 (0,22).
+$score = mediamora_gibberish_score( 'Jory Klamp' );
+$test( 'y telt als klinker', abs( $score['vowel_ratio'] - 3 / 9 ) < 0.0001 );
 $test( 'Schwarzschild als naamveld: 1 signaal', 1 === mediamora_gibberish_score( 'Schwarzschild', true )['suspicious'] );
 $test( 'Schwarzschild als gewoon veld: 2 signalen', 2 === mediamora_gibberish_score( 'Schwarzschild' )['suspicious'] );
 $test( 'SCHWARZSCHILD als naamveld: 1 signaal', 1 === mediamora_gibberish_score( 'SCHWARZSCHILD', true )['suspicious'] );
