@@ -199,6 +199,40 @@ $test( 'Websiteveld: www.blendontbijt.nl mag', ! geweigerd( 'www.blendontbijt.nl
 $test( 'Websiteveld: Blendontbijt.nl mag', ! geweigerd( 'Blendontbijt.nl', 'Je website' ) );
 $test( 'bericht met tekst en een link mag', ! geweigerd( 'Zie mijn site https://jansenfoto.nl voor de foto\'s', 'Bericht', 'textarea' ) );
 
+// --- Onleesbare tekst in naamvelden (1.35.0) ---
+
+// Eén waarde als naamveld (veld-ID name) insturen; geeft terug of er een
+// regel in near-miss.txt kwam.
+function twijfel( $waarde ) {
+	$bestand = mediamora_antispam_nearmiss_file();
+	@unlink( $bestand );
+	geweigerd( $waarde, 'Naam', 'text', 'name' );
+	return file_exists( $bestand ) && '' !== trim( (string) file_get_contents( $bestand ) );
+}
+
+foreach ( array( 'Jory Klamp', 'Femy Brandt', 'Christel Verbiesen' ) as $naam ) {
+	$test( "naamveld: $naam mag", ! geweigerd( $naam, 'Naam', 'text', 'name' ) );
+	$test( "naamveld: $naam geen twijfelgeval", ! twijfel( $naam ) );
+}
+foreach ( array( 'Schwarzschild', 'Vanderschrift', 'Smythsbrandt', 'Kamphorst', 'Kerckhoffs', 'Strijbosch' ) as $naam ) {
+	$test( "naamveld: achternaam $naam mag", ! geweigerd( $naam, 'Naam', 'text', 'name' ) );
+}
+foreach ( array( 'AlexanderGoK', 'AKKEPRjvrlCuLFpl', 'NAYUYUTY220189NEYHRTGE', 'sevencasino_hqmi' ) as $naam ) {
+	$test( "naamveld: $naam geweigerd", geweigerd( $naam, 'Naam', 'text', 'name' ) );
+}
+$test( 'gewoon tekstveld: Schwarzschild blijft geweigerd', geweigerd( 'Schwarzschild', 'Plaats', 'text', 'field_3' ) );
+
+// De score zelf: y telt als klinker, signaal 3 in een naamveld alleen bij
+// een hoofdletterwissel binnen een woord.
+// Jory Klamp: 9 letters, met de y 3 klinkers (0,33), zonder 2 (0,22).
+$score = mediamora_gibberish_score( 'Jory Klamp' );
+$test( 'y telt als klinker', abs( $score['vowel_ratio'] - 3 / 9 ) < 0.0001 );
+$test( 'Schwarzschild als naamveld: 1 signaal', 1 === mediamora_gibberish_score( 'Schwarzschild', true )['suspicious'] );
+$test( 'Schwarzschild als gewoon veld: 2 signalen', 2 === mediamora_gibberish_score( 'Schwarzschild' )['suspicious'] );
+$test( 'SCHWARZSCHILD als naamveld: 1 signaal', 1 === mediamora_gibberish_score( 'SCHWARZSCHILD', true )['suspicious'] );
+$test( 'schwarzschild als naamveld: 1 signaal', 1 === mediamora_gibberish_score( 'schwarzschild', true )['suspicious'] );
+$test( 'AlexanderGoK als naamveld: signaal 3 telt mee', 2 === mediamora_gibberish_score( 'AlexanderGoK', true )['suspicious'] );
+
 // --- Welke velden zijn naamvelden ---
 
 $test( 'Bedrijfsnaam is geen naamveld', ! mediamora_antispam_is_name_field( 'field_b', 'text', 'Bedrijfsnaam', '' ) );

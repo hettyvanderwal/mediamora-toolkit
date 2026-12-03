@@ -749,7 +749,8 @@ function mediamora_antispam_validate_form( $record, $ajax_handler ) {
 		// dus geen check op onleesbare tekst en geen vangnet voor de link.
 		$is_profile      = mediamora_antispam_is_profile_field( $label, $placeholder, $value );
 		$is_link         = mediamora_has_link_injection( $value, $type );
-		$gibberish_score = mediamora_gibberish_score( $value );
+		$is_name_field   = mediamora_antispam_is_name_field( $id, $type, $label, $placeholder );
+		$gibberish_score = mediamora_gibberish_score( $value, $is_name_field );
 		$is_gibberish    = ! $is_link && ! $is_profile && $gibberish_score['is_gibberish'];
 
 		if ( $s['debug'] ) {
@@ -757,7 +758,7 @@ function mediamora_antispam_validate_form( $record, $ajax_handler ) {
 		}
 
 		// Check 0: naamveld met een underscore, een cijferreeks of een domein
-		if ( mediamora_antispam_is_name_field( $id, $type, $label, $placeholder ) ) {
+		if ( $is_name_field ) {
 			$name_reason = mediamora_antispam_name_reason( $value );
 			if ( '' !== $name_reason ) {
 				$ajax_handler->add_error( $id, __( 'Ongeldige invoer gedetecteerd.', 'mediamora-toolkit' ) );
@@ -1501,12 +1502,19 @@ function mediamora_is_mostly_non_latin( $value ) {
  * 2. Case-wisselingen: een random string wisselt vaak grillig tussen
  *    hoofdletters en kleine letters.
  * 3. Geen natuurlijke structuur: langere tekst zonder spaties/leestekens
- *    is atypisch voor door mensen getypte input.
+ *    is atypisch voor door mensen getypte input. In een naamveld telt dit
+ *    alleen als er ook een hoofdletterwissel binnen een woord in zit: een
+ *    lange achternaam als "Schwarzschild" is één woord zonder spatie, en
+ *    heeft met een lage klinker-ratio anders al twee signalen.
+ *
+ * De y telt als klinker, zodat namen als "Ricky" en "Wytske" niet aan de
+ * lage kant uitkomen.
  *
  * @param string $value
+ * @param bool   $is_name_field Of het veld een naamveld is, zie mediamora_antispam_is_name_field().
  * @return array
  */
-function mediamora_gibberish_score( $value ) {
+function mediamora_gibberish_score( $value, $is_name_field = false ) {
 
 	$s = mediamora_antispam_settings();
 
@@ -1531,7 +1539,7 @@ function mediamora_gibberish_score( $value ) {
 		return $result;
 	}
 
-	$vowels      = preg_match_all( '/[aeiouAEIOU\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}]/u', $letters_only );
+	$vowels      = preg_match_all( '/[aeiouyAEIOUY\x{00C0}-\x{00D6}\x{00D8}-\x{00F6}\x{00F8}-\x{00FF}]/u', $letters_only );
 	$vowel_ratio = $vowels / $length;
 
 	// Case-wisselingen PER WOORD tellen, niet over de hele tekst met
@@ -1595,7 +1603,10 @@ function mediamora_gibberish_score( $value ) {
 	if ( $transitions >= $s['gibberish_transitions'] ) {
 		$suspicious++;
 	}
-	if ( ! $has_natural_structure && $length >= $s['gibberish_structure_length'] ) {
+	// In een naamveld alleen met een hoofdletterwissel binnen een woord; een
+	// naam in kleine letters, hoofdletters of Titel-Case krijgt dit niet.
+	$structure_counts = ! $is_name_field || $transitions > 0;
+	if ( $structure_counts && ! $has_natural_structure && $length >= $s['gibberish_structure_length'] ) {
 		$suspicious++;
 	}
 
