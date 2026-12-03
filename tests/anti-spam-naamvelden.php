@@ -210,7 +210,7 @@ function twijfel( $waarde ) {
 	return file_exists( $bestand ) && '' !== trim( (string) file_get_contents( $bestand ) );
 }
 
-foreach ( array( 'Jory Klamp', 'Wytske Brandsma', 'Christel Verbiesen' ) as $naam ) {
+foreach ( array( 'Jory Klamp', 'Femy Brandt', 'Christel Verbiesen' ) as $naam ) {
 	$test( "naamveld: $naam mag", ! geweigerd( $naam, 'Naam', 'text', 'name' ) );
 	$test( "naamveld: $naam geen twijfelgeval", ! twijfel( $naam ) );
 }
