@@ -101,11 +101,16 @@ function mm_aibots_referentie() {
 
 /**
  * De crawlers die met "AI-crawlers buiten de cache houden" de cache
- * overslaan: de hele lijst zonder de ijkpunten. De tokens horen er niet in:
- * met die namen komt geen echt verzoek.
+ * overslaan: de hele lijst zonder de ijkpunten, plus de tokens. Met een
+ * token komt nooit een echt verzoek, maar wel nepverkeer, en dat wordt als
+ * "nep (alleen robots.txt-token)" geteld. Krijgt zo'n verzoek een gecachete
+ * pagina, dan draait WordPress niet en mist dat totaal. Zonder de tokens
+ * hier sloeg Applebot-Extended de cache toch over (de regel in .htaccess
+ * matcht op een deel van de naam, dus "Applebot" vangt hem), maar
+ * Google-Extended niet, en was het nep-totaal ongelijk.
  */
 function mm_aibots_cache_bots() {
-    return array_values(array_diff(mm_aibots_lijst(), mm_aibots_referentie()));
+    return array_values(array_merge(mm_aibots_tokens(), array_diff(mm_aibots_lijst(), mm_aibots_referentie())));
 }
 
 /**

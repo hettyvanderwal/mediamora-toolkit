@@ -97,7 +97,9 @@ verwacht( 'Googlebot-Image is geen Googlebot', mm_aibots_herken( 'Googlebot-Imag
 verwacht( 'NotGPTBot is geen GPTBot', mm_aibots_herken( 'NotGPTBot/1.0' ), array() );
 verwacht( 'gewone browser', mm_aibots_herken( $ua['browser'] ), array() );
 verwacht( 'tokens niet in de lijst', array_intersect( mm_aibots_lijst(), mm_aibots_tokens() ), array() );
-verwacht( 'cache: geen tokens en geen ijkpunten', array_values( array_intersect( mm_aibots_cache_bots(), array( 'Google-Extended', 'Applebot-Extended', 'Googlebot', 'Bingbot' ) ) ), array() );
+verwacht( 'cache: geen ijkpunten', array_values( array_intersect( mm_aibots_cache_bots(), array( 'Googlebot', 'Bingbot' ) ) ), array() );
+verwacht( 'cache: tokens wel, zodat het nep-totaal compleet is', array_values( array_intersect( array( 'Google-Extended', 'Applebot-Extended' ), mm_aibots_cache_bots() ) ), array( 'Google-Extended', 'Applebot-Extended' ) );
+verwacht( 'cache: geen dubbele namen', count( mm_aibots_cache_bots() ), count( array_unique( mm_aibots_cache_bots() ) ) );
 verwacht( 'cache: Applebot en ChatGPT-User wel', array_values( array_intersect( array( 'ChatGPT-User', 'Applebot' ), mm_aibots_cache_bots() ) ), array( 'ChatGPT-User', 'Applebot' ) );
 foreach ( mm_aibots_lijst() as $naam ) {
 	if ( ! isset( mm_aibots_controle()[ $naam ] ) ) {
