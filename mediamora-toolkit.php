@@ -3,7 +3,7 @@
  * Plugin Name:       Mediamora Toolkit
  * Plugin URI:        https://github.com/hettyvanderwal/mediamora-toolkit
  * Description:       De vaste Mediamora-onderdelen in één plugin, per onderdeel aan en uit te zetten onder Instellingen > Mediamora Toolkit.
- * Version:           1.35.0
+ * Version:           1.36.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Update URI:        https://github.com/hettyvanderwal/mediamora-toolkit
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * updates telt alleen de kop, zie mm_toolkit_huidige_versie(); deze
  * constante is er voor de rest, zoals de mailheader van de Formuliermonitor.
  */
-const MM_TOOLKIT_VERSIE = '1.35.0';
+const MM_TOOLKIT_VERSIE = '1.36.0';
 const MM_TOOLKIT_REPO   = 'hettyvanderwal/mediamora-toolkit';
 const MM_TOOLKIT_SLUG   = 'mediamora-toolkit';
 const MM_TOOLKIT_OPTIE  = 'mm_toolkit_modules';
@@ -431,6 +431,7 @@ function mm_toolkit_deactiveren() {
 	mm_toolkit_preview_cache_bijwerken( false );
 	mm_toolkit_aibots_cache_bijwerken( false );
 	wp_clear_scheduled_hook( 'mm_aibots_opschonen' );
+	wp_clear_scheduled_hook( 'mm_aibots_iplijsten_ophalen' );
 	wp_clear_scheduled_hook( 'mediamora_antispam_report' );
 	wp_clear_scheduled_hook( 'mediamora_antispam_nearmiss_alert' );
 	wp_clear_scheduled_hook( 'mediamora_antispam_prune_logs' );
@@ -501,6 +502,11 @@ function mm_toolkit_meta_opruimen_herstel() {
 	if ( ! $status['ai_bots']['laden'] && '' === $status['ai_bots']['los'] && wp_next_scheduled( 'mm_aibots_opschonen' )
 		&& ! mm_toolkit_los_bestand_aanwezig( mm_toolkit_modules()['ai_bots'] ) ) {
 		wp_unschedule_hook( 'mm_aibots_opschonen' );
+	}
+	// AI-bots uit: de IP-lijsten niet meer ophalen. Alleen van de toolkit,
+	// de losse versie kent dit event niet.
+	if ( ! $status['ai_bots']['laden'] && wp_next_scheduled( 'mm_aibots_iplijsten_ophalen' ) ) {
+		wp_unschedule_hook( 'mm_aibots_iplijsten_ophalen' );
 	}
 	// Tijdelijke accounts uit: niet meer opruimen. Niet als de losse versie er
 	// nog staat, die gebruikt hetzelfde event.
@@ -611,6 +617,9 @@ function mm_toolkit_opslaan() {
 	}
 	if ( $oud['ai_bots'] && ! $nieuw['ai_bots'] && ! $los( 'ai_bots' ) ) {
 		wp_clear_scheduled_hook( 'mm_aibots_opschonen' );
+	}
+	if ( $oud['ai_bots'] && ! $nieuw['ai_bots'] ) {
+		wp_clear_scheduled_hook( 'mm_aibots_iplijsten_ophalen' );
 	}
 	if ( $oud['anti_spam'] && ! $nieuw['anti_spam'] ) {
 		wp_clear_scheduled_hook( 'mediamora_antispam_prune_logs' );

@@ -147,6 +147,20 @@ function mm_toolkit_uninstall_site( $los ) {
 		wp_unschedule_hook( 'mm_tijdelijke_accounts_opruimen' );
 	}
 
+	// AI-bots: de controle van de herkomst (1.36.0) kent de losse versie niet,
+	// dus altijd opruimen: het event, de IP-lijsten, de logs met controle en
+	// de korte cache van reverse DNS per IP-adres. De oude logs en de
+	// bezoekers gaan hierboven mee als de losse versie er niet staat.
+	wp_unschedule_hook( 'mm_aibots_iplijsten_ophalen' );
+	delete_option( 'mm_aibots_iplijsten' );
+	delete_transient( 'mm_aibots_dns_teller' );
+	$namen = $wpdb->get_col(
+		"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'mm\\_aibots\\_crawl\\_%' OR option_name LIKE '\\_transient\\_mm\\_aibots\\_ip\\_%' OR option_name LIKE '\\_transient\\_timeout\\_mm\\_aibots\\_ip\\_%'"
+	);
+	foreach ( (array) $namen as $naam ) {
+		delete_option( $naam );
+	}
+
 	// Afsluiten op einddatum: geen losse versie, dus altijd opruimen. Draait
 	// ook als de module zichzelf aan het eind verwijdert.
 	wp_unschedule_hook( 'mm_einddatum_controle' );

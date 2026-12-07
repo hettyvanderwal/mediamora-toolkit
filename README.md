@@ -229,6 +229,75 @@ Beschikbaar: `MM_TOOLKIT_MODULE_ALT_TEKSTEN`, `MM_TOOLKIT_MODULE_HERO_PRELOAD`, 
 
 De oude namen zonder `MODULE_` (zoals `MM_TOOLKIT_ALT_TEKSTEN`) werken nog voor de eerste zeven modules, zodat bestaande regels in `wp-config.php` niet aangepast hoeven te worden. Staan beide er, dan wint de nieuwe naam. Een vastgezette module houdt bij het opslaan van het instellingenscherm de keuze die er al stond.
 
+## AI-bots: controle van de herkomst
+
+Sinds 1.36.0 telt een crawler niet meer alleen op de naam in de user agent. Die naam kan iedereen meesturen: bij de eerste GEO-meting kwam een groot deel van de "AI-bezoeken" van een scanner die zich afwisselend ChatGPT-User, GPTBot, PerplexityBot en andere namen noemde. Per verzoek van een bekende bot kijkt de module nu of het IP-adres ook echt van die partij is.
+
+**Drie statussen**, per maand per bot apart geteld:
+
+- **Bevestigd**: het IP-adres staat in de lijst die de partij zelf publiceert, of de reverse DNS met forward-bevestiging klopt (alleen waar de partij dat zelf als methode noemt, en alleen als het adres niet al in de lijst stond).
+- **Onbevestigd**: de naam klopt niet met de herkomst. Meestal een scanner of scraper.
+- **Niet te controleren**: de partij publiceert niets (Meta, ByteDance, You.com, Cohere), de lijst is nog nooit opgehaald, of het adres is intern of gereserveerd (dan zit er een proxy tussen).
+
+**Bronnen**, nagekeken op 7 december 2026. Alle lijsten hebben de vorm `{"prefixes": [{"ipv4Prefix": …}, {"ipv6Prefix": …}]}`.
+
+| Bot | Lijst | Reverse DNS | Documentatie |
+|---|---|---|---|
+| OAI-SearchBot | `https://openai.com/searchbot.json` | | [OpenAI](https://developers.openai.com/api/docs/bots) |
+| ChatGPT-User | `https://openai.com/chatgpt-user.json` | | idem |
+| GPTBot | `https://openai.com/gptbot.json` | | idem |
+| ClaudeBot, Claude-User, Claude-SearchBot | `https://claude.com/crawling/bots.json` (één lijst voor alle drie) | | [Anthropic](https://support.claude.com/en/articles/8896518) |
+| PerplexityBot | `https://www.perplexity.ai/perplexitybot.json` | | [Perplexity](https://docs.perplexity.ai/guides/bots) |
+| Perplexity-User | `https://www.perplexity.ai/perplexity-user.json` | | idem |
+| Applebot | `https://search.developer.apple.com/applebot.json` | `applebot.apple.com` | [Apple](https://support.apple.com/en-us/119829) |
+| DuckAssistBot | `https://duckduckgo.com/duckassistbot.json` | | [DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot) |
+| MistralAI-User | `https://mistral.ai/mistralai-user-ips.json` | | [Mistral](https://docs.mistral.ai/robots) |
+| Amazonbot | `https://developer.amazon.com/amazonbot/ip-addresses/` (HTML-pagina met de JSON in een `<code>`-blok) | | [Amazon](https://developer.amazon.com/en/amazonbot) |
+| CCBot | `https://index.commoncrawl.org/ccbot.json` | `crawl.commoncrawl.org` | [Common Crawl](https://commoncrawl.org/ccbot) |
+| Bingbot | `https://www.bing.com/toolbox/bingbot.json` | `search.msn.com` | [Bing](https://blogs.bing.com/webmaster/2012/08/31/how-to-verify-that-bingbot-is-bingbot) |
+| Googlebot | `https://developers.google.com/static/crawling/ipranges/common-crawlers.json` | `googlebot.com` | [Google](https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests) |
+| meta-externalagent, Bytespider, YouBot, cohere-ai | geen | geen | Meta noemt geen lijst en geen DNS-methode; van ByteDance, You.com en Cohere is niets officieels te vinden |
+
+Een bot telt alleen tegen zijn eigen lijst: GPTBot vanaf een adres van ChatGPT-User is onbevestigd. Een lijst of bot toevoegen kan op één plek: `mm_aibots_bronlijsten()` en `mm_aibots_controle()` in `modules/ai-bots.php`.
+
+**Ophalen.** Het cron-event `mm_aibots_iplijsten_ophalen` haalt de lijsten wekelijks op (de eerste keer een minuut na het aanzetten), met `wp_safe_remote_get`, nooit tijdens een bezoek. Ze staan in de optie `mm_aibots_iplijsten`, niet automatisch geladen. Mislukt een lijst, dan blijft de vorige gelden en staat de melding erbij. Onderaan het AI-bots-scherm staat per lijst het aantal bereiken, wanneer hij is opgehaald en de laatste melding, met een knop **Lijsten nu ophalen**. CIDR werkt voor IPv4 en IPv6; een los adres zonder prefixlengte (zoals bij Amazon) telt als één adres.
+
+**Reverse DNS** alleen voor Applebot, CCBot, Bingbot en Googlebot, en alleen als het adres niet al in hun lijst staat. De uitkomst per IP-adres blijft een dag bewaard in een transient (`mm_aibots_ip_` plus een hash van zout en adres, dus niet leesbaar), en er zijn hooguit 50 nieuwe opzoekingen per uur. Daarboven beslist alleen de lijst.
+
+**Alleen bij een bekende naam.** Staat er geen bekende bot of token in de user agent, dan stopt de module meteen: geen IP-adres, geen lijst, geen DNS. Voor gewone bezoekers verandert er niets.
+
+**AVG.** Het IP-adres komt nergens in het log; daar staat alleen de status. Alleen de DNS-cache hierboven hoort bij een adres, gehasht en een dag lang.
+
+**IP-adres van het verzoek.** Alleen `REMOTE_ADDR`, nooit `X-Forwarded-For` of een andere header: die kan een scanner zelf meesturen. Staat er een proxy of CDN vóór de site die het echte adres niet in `REMOTE_ADDR` zet, dan is niets te bevestigen. Het scherm waarschuwt als Googlebot en Bingbot samen minstens tien onbevestigde en geen enkele bevestigde hit hebben.
+
+**Scans.** Verzoeken naar inbraakpaden tellen bij geen enkele bot mee, welke naam er ook in staat: `..`, verborgen bestanden en mappen (`.env`, `.git`, `.firebaserc`, maar niet `/.well-known/`), `server.key`, `php-cgi`, `cgi-bin`, `proc/self`, `wp-config`, `wrangler.toml`, `.php` behalve `index.php`, en extensies als `.sql`, `.bak`, `.yml` en `.pem`. Ook gecodeerd (`%2e%2e`, dubbel gecodeerd). Per maand alleen één totaal **scans genegeerd**, zonder paden. De lijst staat in `mm_aibots_is_scan()`.
+
+**Alleen-token-namen.** `Google-Extended` en `Applebot-Extended` staan niet meer in de lijst met bots. Google en Apple sturen met die namen geen verzoeken; het zijn alleen tokens voor robots.txt. Ze worden per maand als totaal **nep (alleen robots.txt-token)** geteld, zonder paden: zo blijft zichtbaar hoeveel nepverkeer er onder die namen binnenkomt, zonder dat het ergens bij een bot optelt. Een naam telt alleen als los woord, dus `Applebot-Extended` telt nooit als Applebot en `Googlebot-Image` niet als Googlebot.
+
+**Cache.** "AI-crawlers buiten de cache houden" gebruikt `mm_aibots_cache_bots()`: de lijst zonder Googlebot en Bingbot. De twee tokens vallen er nu uit, wat niets uitmaakt: met die namen komt geen echt verzoek, en de regel in `.htaccess` matcht op een deel van de naam, dus `Applebot` vangt `Applebot-Extended` toch. Het zelfherstel op het toolkit- en het AI-bots-scherm schrijft het blok met de kortere lijst.
+
+**Opslag.** Nieuwe maanden staan in `mm_aibots_crawl_JJJJ-MM`, in de tijdzone van de site:
+
+```
+schema => 2
+bots   => [bot => [status => [paden => [pad => hits], robots => hits, eerste => 'JJJJ-MM-DD', laatste => 'JJJJ-MM-DD', dagen => [dagnummers]]]]
+scans  => aantal
+tokens => [Google-Extended => aantal, Applebot-Extended => aantal]
+```
+
+De padenlimiet (`MM_AIBOTS_MAX_PADEN`, 400) en `(overig)` werken per bot per status; voor onbevestigd is de limiet 50 (`MM_AIBOTS_MAX_PADEN_ONBEVESTIGD`), want scanners vullen anders de optie. `robots.txt` telt apart. Geen log per dag of per pad: alleen de eerste en laatste datum en de dagnummers.
+
+**Scherm.** Bovenaan de bezoekers vanuit AI-antwoorden (ongewijzigd, het sterkste signaal). Daaronder per bot een regel per status met hits, unieke pagina's, robots.txt, het aantal dagen en de eerste en laatste datum, met een korte uitleg in gewone taal wat de statussen betekenen. Daarna scans genegeerd en de tokens, Googlebot en Bingbot als ijkpunt, de pagina's per bot per status (inklapbaar), de IP-lijsten en de instelling voor de cache.
+
+### Overstap van 1.33.0
+
+Geldt voor elke versie tot en met 1.35.0: de opslag van AI-bots is in die versies niet veranderd.
+
+- De oude maanden (`mm_aibots_JJJJ-MM`, `[bot => [pad => hits]]`) blijven staan en blijven in de maandkeuze. Ze staan op het scherm onder **Zonder controle**, met de uitleg dat ze alleen op naam zijn geteld en dus ook nepbezoeken en de twee tokens bevatten. Ze worden niet omgerekend: zonder IP-adressen en datums is achteraf niet te zien wat echt was.
+- In de maand van de update staan beide: eerst het oude log tot de update, daarna het nieuwe. Het scherm toont het nieuwe deel met controle en daaronder het oude deel als **Zonder controle**, met de vermelding dat de maand eerst nog met een oudere versie is geteld.
+- De eerste minuut na de update zijn er nog geen IP-lijsten. Bots komen dan onder **Niet te controleren**, behalve Applebot, CCBot, Bingbot en Googlebot, die via reverse DNS al wel te controleren zijn. Met **Lijsten nu ophalen** gaat het meteen.
+- Oude maanden gaan zoals altijd na zes maanden weg.
+
 ## AI-bots: bezoekers vanuit AI-antwoorden
 
 Naast de crawlers telt de module de mensen die via een AI-antwoord op de site komen: bezoekers met een AI-dienst als verwijzer (`chatgpt.com`, `perplexity.ai`, `gemini.google.com`, `copilot.microsoft.com`, `claude.ai` en een paar andere) of met zo'n dienst in `utm_source` (ChatGPT zet `utm_source=chatgpt.com` achter zijn links). Ze staan bovenaan het AI-bots-scherm, per bron en per landingspagina, in dezelfde maandkeuze als de crawlers.
@@ -239,6 +308,7 @@ Naast de crawlers telt de module de mensen die via een AI-antwoord op de site ko
 - Google AI Overviews en AI Mode komen binnen als gewoon `google.com`-verkeer en zijn hier niet te zien. Die staan in Search Console onder Generatieve AI; Copilot staat daarnaast in Bing Webmaster Tools onder AI Performance.
 - Een dienst toevoegen of aanpassen kan op één plek: `mm_aibots_bronnen()` in `modules/ai-bots.php`. Script en server lezen allebei die lijst.
 - Opschonen na zes maanden en verwijderen bij uninstall gaan mee met de crawlerlogs.
+- Een melding met de naam van een bot of een robots.txt-token (`Google-Extended`, `Applebot-Extended`) in de user agent telt niet. Hieraan is in 1.36.0 niets veranderd.
 
 ## Afsluiten op einddatum
 
@@ -588,15 +658,26 @@ mediamora_toolkit => array(
 
 ## Deactiveren en verwijderen
 
-Deactiveren haalt alleen de cron-events (ook die van Verweesde meta opruimen, de Instagram-feed, Tijdelijke accounts, Afsluiten op einddatum, de formuliertest en de dagelijkse opschoning van de anti-spamlogs) en de blokken van de toolkit uit `.htaccess` weg, en leegt de element cache van Elementor en de LiteSpeed-cache als Afbeeldingstitels verbergen aan stond, en de LiteSpeed-cache als E-mailadressen afschermen aan stond. Instellingen en logs blijven staan.
+Deactiveren haalt alleen de cron-events (ook die van AI-bots voor het opschonen en het ophalen van de IP-lijsten, Verweesde meta opruimen, de Instagram-feed, Tijdelijke accounts, Afsluiten op einddatum, de formuliertest en de dagelijkse opschoning van de anti-spamlogs) en de blokken van de toolkit uit `.htaccess` weg, en leegt de element cache van Elementor en de LiteSpeed-cache als Afbeeldingstitels verbergen aan stond, en de LiteSpeed-cache als E-mailadressen afschermen aan stond. Instellingen en logs blijven staan.
 
 Een module uitvinken ruimt alleen op wat zonder de module blijft doorlopen: de cron-events, bij Preview-link de sleutel `mm_preview_key` (alle links vervallen) en bij Afbeeldingstitels verbergen en E-mailadressen afschermen de caches. Gedeelde gegevens blijven staan zolang de losse versie van die module nog op de site staat, actief of niet.
 
-Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit en de modules (ook `mm_toolkit_onderhoudsklant`), de cron-events, de alt-tekstkenmerken (`_mm_alt_*`, de alt-teksten zelf blijven staan), de productmeta van Herroepingsrecht (`_mm_withdrawal_type` en het oude vinkje `_mm_withdrawal_waiver_applies`; de teksten `_mm_withdrawal_waiver` en `_mm_service_consent` op bestellingen blijven altijd staan, dat is het bewijs van de instemming), de opties van Verweesde meta opruimen, de opties en de fotomap `uploads/mediamora-instagram` van de Instagram-feed, de mailinstelling van Tijdelijke accounts, de stand van Afbeeldingstitels verbergen en van E-mailadressen afschermen, de gegevens van Persoon in schema (`mm_schema_persoon`, `mm_schema_persoon_bezet`), de einddatum en voortgang van Afsluiten op einddatum (`mm_einddatum`, `mm_einddatum_stand`), de teller, het log, de openstaande storing en de laatste geslaagde mail van de Formuliermonitor (`mm_monitor_teller`, `mm_monitor_log`, `mm_monitor_storing`, `mm_monitor_laatst_gelukt`), de laatste ronde, de maand en de pogingen van de formuliertest (`mm_formuliertest_laatste`, `mm_formuliertest_maand`, `mm_formuliertest_slot`, `mm_formuliertest_pogingen`; altijd, want de losse Formuliermonitor kent die niet), de meldingen van Formulieren: nieuwsbrief alleen bij vinkje (`mm_nieuwsbrief_vinkje_meldingen`; de veld-ID's staan in de formulieren zelf en blijven daar staan), de `.htaccess`-blokken en de logmap van de anti-spam met de inzendingen erin. Kan de logmap niet worden weggehaald, dan blijft de optie `mediamora_antispam_log_dir` staan, zodat te vinden is waar hij staat. Staat de losse versie van een module nog op de site, als plugin of mu-plugin en actief of niet, dan blijft alles van die module staan, want de losse versie gebruikt dezelfde gegevens. Dat werkt ook met `wp plugin uninstall --deactivate`, waarbij de toolkit in hetzelfde verzoek nog geladen is.
+Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit en de modules (ook `mm_toolkit_onderhoudsklant`), de cron-events, de alt-tekstkenmerken (`_mm_alt_*`, de alt-teksten zelf blijven staan), de productmeta van Herroepingsrecht (`_mm_withdrawal_type` en het oude vinkje `_mm_withdrawal_waiver_applies`; de teksten `_mm_withdrawal_waiver` en `_mm_service_consent` op bestellingen blijven altijd staan, dat is het bewijs van de instemming), de opties van Verweesde meta opruimen, de opties en de fotomap `uploads/mediamora-instagram` van de Instagram-feed, de mailinstelling van Tijdelijke accounts, de stand van Afbeeldingstitels verbergen en van E-mailadressen afschermen, de gegevens van Persoon in schema (`mm_schema_persoon`, `mm_schema_persoon_bezet`), de einddatum en voortgang van Afsluiten op einddatum (`mm_einddatum`, `mm_einddatum_stand`), de teller, het log, de openstaande storing en de laatste geslaagde mail van de Formuliermonitor (`mm_monitor_teller`, `mm_monitor_log`, `mm_monitor_storing`, `mm_monitor_laatst_gelukt`), de laatste ronde, de maand en de pogingen van de formuliertest (`mm_formuliertest_laatste`, `mm_formuliertest_maand`, `mm_formuliertest_slot`, `mm_formuliertest_pogingen`; altijd, want de losse Formuliermonitor kent die niet), de meldingen van Formulieren: nieuwsbrief alleen bij vinkje (`mm_nieuwsbrief_vinkje_meldingen`; de veld-ID's staan in de formulieren zelf en blijven daar staan), de IP-lijsten, de logs met controle en de DNS-cache van AI-bots (`mm_aibots_iplijsten`, `mm_aibots_crawl_*`, de transients `mm_aibots_ip_*` en `mm_aibots_dns_teller`; altijd, want de losse AI-bots kent die niet), de `.htaccess`-blokken en de logmap van de anti-spam met de inzendingen erin. Kan de logmap niet worden weggehaald, dan blijft de optie `mediamora_antispam_log_dir` staan, zodat te vinden is waar hij staat. Staat de losse versie van een module nog op de site, als plugin of mu-plugin en actief of niet, dan blijft alles van die module staan, want de losse versie gebruikt dezelfde gegevens. Dat werkt ook met `wp plugin uninstall --deactivate`, waarbij de toolkit in hetzelfde verzoek nog geladen is.
 
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts.
 
 ## Wijzigingen
+
+### 1.36.0
+
+- AI-bots: controle van de herkomst. Per verzoek met de naam van een bekende bot kijkt de module of het IP-adres in de lijst staat die de partij zelf publiceert (OpenAI, Anthropic, Perplexity, Apple, DuckDuckGo, Mistral, Amazon, Common Crawl, Bing, Google), en voor Applebot, CCBot, Bingbot en Googlebot zo nodig via reverse DNS met forward-bevestiging. Drie statussen: bevestigd, onbevestigd en niet te controleren, per maand per bot apart geteld. De lijsten komen wekelijks binnen via het cron-event `mm_aibots_iplijsten_ophalen`; mislukt dat, dan blijft de vorige lijst gelden. Geen IP-adressen in het log; de DNS-uitkomst per adres blijft gehasht een dag bewaard, met hooguit 50 opzoekingen per uur. Zie "AI-bots: controle van de herkomst".
+- AI-bots: verzoeken naar inbraakpaden (`.env`, `.git`, `..`, `server.key`, `php-cgi`, `wp-config`, `.php` behalve `index.php` en meer, ook gecodeerd) tellen bij geen enkele bot mee en komen per maand alleen als totaal "scans genegeerd" in het log. De lijst staat in `mm_aibots_is_scan()`.
+- AI-bots: `Google-Extended` en `Applebot-Extended` uit de lijst met bots. Het zijn alleen tokens voor robots.txt; een verzoek met die naam is nep en telt apart als totaal. Een naam telt alleen nog als los woord, dus `Applebot-Extended` telt niet meer als Applebot en `Googlebot-Image` niet als Googlebot. Het blok voor "AI-crawlers buiten de cache houden" wordt daardoor korter; het zelfherstel past het aan.
+- AI-bots: per bot per status de eerste en laatste datum en het aantal dagen met een hit, en robots.txt apart.
+- AI-bots: nieuwe maanden in `mm_aibots_crawl_JJJJ-MM`. Oude maanden blijven leesbaar onder "Zonder controle", zie "Overstap van 1.33.0".
+- AI-bots: het scherm toont de bezoekers vanuit AI-antwoorden bovenaan, daarna de crawlers per status met een uitleg in gewone taal, de scans en tokens, Googlebot en Bingbot als ijkpunt, de stand van de IP-lijsten met een knop om ze nu op te halen, en onderaan de instelling voor de cache. Een waarschuwing als Googlebot en Bingbot nooit bevestigd zijn: dan staat er waarschijnlijk een proxy of CDN voor de site.
+- Uitzetten, deactiveren, Afsluiten op einddatum en verwijderen ruimen het nieuwe cron-event, de lijsten, de logs met controle en de DNS-cache op.
+- Testgevallen in `tests/ai-bots-controle.php`.
 
 ### 1.35.0
 
@@ -879,7 +960,7 @@ Fixes uit de tweede codereview.
 
 ## Release maken
 
-Eerst de testgevallen draaien (`php tests/anti-spam-links.php`, `php tests/anti-spam-rapport.php`, `php tests/anti-spam-uitzonderingen.php`, `php tests/anti-spam-naamvelden.php`, `php tests/anti-spam-postcode.php`, `php tests/anti-spam-referrer.php`, `php tests/tijdelijke-accounts.php`, `php tests/tijdelijke-accounts-toolkit.php`, `php tests/afbeeldingstitels.php`, `php tests/afbeeldingstitels-toolkit.php`, `php tests/schema-persoon.php`, `php tests/ai-bots-bezoek.php`, `php tests/font-preload.php`, `php tests/font-preload-toolkit.php` `php tests/einddatum.php`, `php tests/email-afschermen.php`, `php tests/nieuwsbrief-vinkje.php` en `php tests/formuliermonitor-hersteld.php`) en `php -l` op alle bestanden.
+Eerst de testgevallen draaien (`php tests/anti-spam-links.php`, `php tests/anti-spam-rapport.php`, `php tests/anti-spam-uitzonderingen.php`, `php tests/anti-spam-naamvelden.php`, `php tests/anti-spam-postcode.php`, `php tests/anti-spam-referrer.php`, `php tests/tijdelijke-accounts.php`, `php tests/tijdelijke-accounts-toolkit.php`, `php tests/afbeeldingstitels.php`, `php tests/afbeeldingstitels-toolkit.php`, `php tests/schema-persoon.php`, `php tests/ai-bots-bezoek.php`, `php tests/ai-bots-controle.php`, `php tests/font-preload.php`, `php tests/font-preload-toolkit.php` `php tests/einddatum.php`, `php tests/email-afschermen.php`, `php tests/nieuwsbrief-vinkje.php` en `php tests/formuliermonitor-hersteld.php`) en `php -l` op alle bestanden.
 
 1. Versie ophogen op twee plekken in `mediamora-toolkit.php`: `Version:` in de kop en `MM_TOOLKIT_VERSIE`. Of een update wordt aangeboden hangt alleen af van `Version:` in de kop; de constante wordt gelijk gehouden voor de rest, zoals de mailheader van de Formuliermonitor.
 2. Bestanden uploaden naar de repo.
