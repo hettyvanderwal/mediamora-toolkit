@@ -289,7 +289,7 @@ De padenlimiet (`MM_AIBOTS_MAX_PADEN`, 400) en `(overig)` werken per bot per sta
 
 **Scherm.** Bovenaan de bezoekers vanuit AI-antwoorden (ongewijzigd, het sterkste signaal). Daaronder per bot een regel per status met hits, unieke pagina's, robots.txt, het aantal dagen en de eerste en laatste datum, met een korte uitleg in gewone taal wat de statussen betekenen. Daarna scans genegeerd en de tokens, Googlebot en Bingbot als ijkpunt, de pagina's per bot per status (inklapbaar), de IP-lijsten en de instelling voor de cache.
 
-### Overstap van 1.33.0
+### Overstap van 1.35.0
 
 Geldt voor elke versie tot en met 1.35.0: de opslag van AI-bots is in die versies niet veranderd.
 
@@ -674,7 +674,7 @@ De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worde
 - AI-bots: verzoeken naar inbraakpaden (`.env`, `.git`, `..`, `server.key`, `php-cgi`, `wp-config`, `.php` behalve `index.php` en meer, ook gecodeerd) tellen bij geen enkele bot mee en komen per maand alleen als totaal "scans genegeerd" in het log. De lijst staat in `mm_aibots_is_scan()`.
 - AI-bots: `Google-Extended` en `Applebot-Extended` uit de lijst met bots. Het zijn alleen tokens voor robots.txt; een verzoek met die naam is nep en telt apart als totaal. Een naam telt alleen nog als los woord, dus `Applebot-Extended` telt niet meer als Applebot en `Googlebot-Image` niet als Googlebot. De tokens blijven in het blok voor "AI-crawlers buiten de cache houden", zodat ook nepverkeer onder die namen op LiteSpeed geteld wordt; de ijkpunten Googlebot en Bingbot blijven gecachet. Het zelfherstel past het blok aan.
 - AI-bots: per bot per status de eerste en laatste datum en het aantal dagen met een hit, en robots.txt apart.
-- AI-bots: nieuwe maanden in `mm_aibots_crawl_JJJJ-MM`. Oude maanden blijven leesbaar onder "Zonder controle", zie "Overstap van 1.33.0".
+- AI-bots: nieuwe maanden in `mm_aibots_crawl_JJJJ-MM`. Oude maanden blijven leesbaar onder "Zonder controle", zie "Overstap van 1.35.0".
 - AI-bots: het scherm toont de bezoekers vanuit AI-antwoorden bovenaan, daarna de crawlers per status met een uitleg in gewone taal, de scans en tokens, Googlebot en Bingbot als ijkpunt, de stand van de IP-lijsten met een knop om ze nu op te halen, en onderaan de instelling voor de cache. Een waarschuwing als Googlebot en Bingbot nooit bevestigd zijn: dan staat er waarschijnlijk een proxy of CDN voor de site.
 - Uitzetten, deactiveren, Afsluiten op einddatum en verwijderen ruimen het nieuwe cron-event, de lijsten, de logs met controle en de DNS-cache op.
 - Testgevallen in `tests/ai-bots-controle.php`.
