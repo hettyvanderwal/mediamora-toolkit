@@ -237,7 +237,7 @@ Sinds 1.36.0 telt een crawler niet meer alleen op de naam in de user agent. Die 
 
 - **Bevestigd**: het IP-adres staat in de lijst die de partij zelf publiceert, of de reverse DNS met forward-bevestiging klopt (alleen waar de partij dat zelf als methode noemt, en alleen als het adres niet al in de lijst stond).
 - **Onbevestigd**: de naam klopt niet met de herkomst. Meestal een scanner of scraper.
-- **Niet te controleren**: de partij publiceert niets (Meta, ByteDance, You.com, Cohere), de lijst is nog nooit opgehaald, of het adres is intern of gereserveerd (dan zit er een proxy tussen).
+- **Niet te controleren**: de partij publiceert niets (Meta, ByteDance, You.com, Cohere, en Anthropic voor Claude-User en Claude-SearchBot), de lijst is nog nooit opgehaald, of het adres is intern of gereserveerd (dan zit er een proxy tussen).
 
 **Bronnen**, nagekeken op 7 december 2026. Alle lijsten hebben de vorm `{"prefixes": [{"ipv4Prefix": …}, {"ipv6Prefix": …}]}`.
 
@@ -246,7 +246,7 @@ Sinds 1.36.0 telt een crawler niet meer alleen op de naam in de user agent. Die 
 | OAI-SearchBot | `https://openai.com/searchbot.json` | | [OpenAI](https://developers.openai.com/api/docs/bots) |
 | ChatGPT-User | `https://openai.com/chatgpt-user.json` | | idem |
 | GPTBot | `https://openai.com/gptbot.json` | | idem |
-| ClaudeBot, Claude-User, Claude-SearchBot | `https://claude.com/crawling/bots.json` (één lijst voor alle drie) | | [Anthropic](https://support.claude.com/en/articles/8896518) |
+| ClaudeBot | `https://claude.com/crawling/bots.json` | | [Anthropic](https://support.claude.com/en/articles/8896518) |
 | PerplexityBot | `https://www.perplexity.ai/perplexitybot.json` | | [Perplexity](https://docs.perplexity.ai/guides/bots) |
 | Perplexity-User | `https://www.perplexity.ai/perplexity-user.json` | | idem |
 | Applebot | `https://search.developer.apple.com/applebot.json` | `applebot.apple.com` | [Apple](https://support.apple.com/en-us/119829) |
@@ -257,6 +257,9 @@ Sinds 1.36.0 telt een crawler niet meer alleen op de naam in de user agent. Die 
 | Bingbot | `https://www.bing.com/toolbox/bingbot.json` | `search.msn.com` | [Bing](https://blogs.bing.com/webmaster/2012/08/31/how-to-verify-that-bingbot-is-bingbot) |
 | Googlebot | `https://developers.google.com/static/crawling/ipranges/common-crawlers.json` | `googlebot.com` | [Google](https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests) |
 | meta-externalagent, Bytespider, YouBot, cohere-ai | geen | geen | Meta noemt geen lijst en geen DNS-methode; van ByteDance, You.com en Cohere is niets officieels te vinden |
+| Claude-User, Claude-SearchBot | geen | geen | Anthropic publiceert geen lijst voor deze user agents, zie hieronder |
+
+**Anthropic (1.36.1).** De lijst van Anthropic (één /22-blok, `216.73.216.0/22`, en losse /32-adressen) zegt niet voor welke bot hij geldt. ClaudeBot komt daar wel vandaan en wordt ermee bevestigd. Een echte fetch van Claude-User kwam bij een test van elders en werd onbevestigd; Claude-User en Claude-SearchBot zijn daarom sinds 1.36.1 niet te controleren. Bij de update zet de module hun onbevestigde hits in de bestaande maanden eenmalig over naar niet te controleren, zie "Overstap naar 1.36.1".
 
 Een bot telt alleen tegen zijn eigen lijst: GPTBot vanaf een adres van ChatGPT-User is onbevestigd. Een lijst of bot toevoegen kan op één plek: `mm_aibots_bronlijsten()` en `mm_aibots_controle()` in `modules/ai-bots.php`.
 
@@ -297,6 +300,12 @@ Geldt voor elke versie tot en met 1.35.0: de opslag van AI-bots is in die versie
 - In de maand van de update staan beide: eerst het oude log tot de update, daarna het nieuwe. Het scherm toont het nieuwe deel met controle en daaronder het oude deel als **Zonder controle**, met de vermelding dat de maand eerst nog met een oudere versie is geteld.
 - De eerste minuut na de update zijn er nog geen IP-lijsten. Bots komen dan onder **Niet te controleren**, behalve Applebot, CCBot, Bingbot en Googlebot, die via reverse DNS al wel te controleren zijn. Met **Lijsten nu ophalen** gaat het meteen.
 - Oude maanden gaan zoals altijd na zes maanden weg.
+
+### Overstap naar 1.36.1
+
+- In elke maand met controle (`mm_aibots_crawl_JJJJ-MM`) gaan de rijen **onbevestigd** van Claude-User en Claude-SearchBot naar **niet te controleren**. Staat daar al een rij, dan worden ze samengevoegd: paden opgeteld met dezelfde padenlimiet (400) en `(overig)`, de drukste paden eerst, robots.txt opgeteld, de vroegste eerste en de laatste laatste datum, en de dagen samen. De onbevestigde rij valt daarna weg. Het totaal aantal hits blijft gelijk.
+- Bevestigde hits van Claude-User en Claude-SearchBot blijven staan zoals ze zijn. ClaudeBot verandert niet, en de oude maanden zonder controle (`mm_aibots_JJJJ-MM`) ook niet.
+- Het gebeurt één keer, op `init` bij het eerste verzoek na de update, en daarna staat de vlag `mm_aibots_crawl_versie` (autoload) op `1.36.1`. Ontbreekt de vlag of staat er een lagere versie, dan draait het, dus ook op een site die van 1.35.0 of eerder rechtstreeks naar een latere versie gaat (dan zijn er geen maanden met controle en wordt alleen de vlag gezet) en op een site waar AI-bots pas na de update aangaat. Uninstall ruimt de vlag op met de andere `mm_aibots_crawl_*`-opties.
 
 ## AI-bots: bezoekers vanuit AI-antwoorden
 
@@ -667,6 +676,12 @@ Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit e
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts.
 
 ## Wijzigingen
+
+### 1.36.1
+
+- AI-bots: Claude-User en Claude-SearchBot zijn niet te controleren. De lijst van Anthropic zegt niet voor welke bot hij geldt; een echte fetch van Claude-User kwam als onbevestigd binnen, waardoor echte bezoeken als nep in het overzicht stonden. ClaudeBot houdt de lijst `anthropic`. De uitleg op het AI-bots-scherm noemt Anthropic nu bij "Niet te controleren".
+- AI-bots: eenmalige omzetting bij de update. In de bestaande maanden met controle gaan de onbevestigde hits van Claude-User en Claude-SearchBot naar niet te controleren, samengevoegd met wat daar al stond. Vlag `mm_aibots_crawl_versie`. Zie "Overstap naar 1.36.1".
+- Testgevallen in `tests/ai-bots-controle.php` voor de nieuwe statussen van de drie Anthropic-bots en voor de omzetting.
 
 ### 1.36.0
 

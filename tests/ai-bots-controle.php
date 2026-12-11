@@ -3,7 +3,9 @@
  * Mediamora Toolkit, testgevallen voor de controle van de herkomst in de
  * module AI-bots (1.36.0): herkennen van namen en tokens, scans, CIDR voor
  * IPv4 en IPv6, het lezen van de IP-lijsten, de drie statussen, reverse DNS
- * met cache en limiet, en de opbouw van het nieuwe log.
+ * met cache en limiet, en de opbouw van het nieuwe log. Sinds 1.36.1 ook
+ * Claude-User en Claude-SearchBot als niet te controleren, en de eenmalige
+ * omzetting van hun onbevestigde hits in de bestaande logs.
  *
  * Draait los van WordPress, alleen vanaf de opdrachtregel:
  *   php tests/ai-bots-controle.php
@@ -52,6 +54,16 @@ function wp_parse_url( $url, $deel = -1 ) {
 function wp_strip_all_tags( $tekst ) {
 	return trim( preg_replace( '@<[^>]*>@', '', (string) $tekst ) );
 }
+
+// Alleen voor mm_aibots_crawl_bijwerken(): geeft alle optienamen, de
+// functie filtert zelf op de maandlogs.
+class Nep_Wpdb {
+	public $options = 'wp_options';
+	public function get_col() {
+		return array_keys( $GLOBALS['opties'] );
+	}
+}
+$GLOBALS['wpdb'] = new Nep_Wpdb();
 
 require dirname( __DIR__ ) . '/modules/ai-bots.php';
 
@@ -227,6 +239,141 @@ verwacht( 'limiet: geen DNS meer', $dns_aanroepen, $voor );
 $GLOBALS['transients'][ MM_AIBOTS_DNS_TELLER ] = array( 'tot' => time() - 1, 'aantal' => MM_AIBOTS_DNS_PER_UUR );
 verwacht( 'na het uur weer DNS', mm_aibots_status( 'Applebot', '45.148.10.3', $lijsten, $dns_ja ), MM_AIBOTS_BEVESTIGD );
 verwacht( 'teller opnieuw begonnen', $GLOBALS['transients'][ MM_AIBOTS_DNS_TELLER ]['aantal'], 1 );
+
+/* Anthropic: alleen ClaudeBot tegen de lijst (1.36.1) */
+
+$anthropic = array( 'anthropic' => array( 'bereiken' => array( '216.73.216.0/22', '160.79.104.10/32' ) ) );
+foreach ( array( 'Claude-User', 'Claude-SearchBot' ) as $naam ) {
+	verwacht( "$naam: geen lijst en geen DNS", mm_aibots_controle()[ $naam ], array( 'lijsten' => array(), 'dns' => array() ) );
+	verwacht( "$naam uit de Anthropic-lijst: niet te controleren", mm_aibots_status( $naam, '216.73.216.10', $anthropic, $dns_ja ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+	verwacht( "$naam van elders: niet te controleren", mm_aibots_status( $naam, '45.148.10.1', $anthropic, $dns_ja ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+	verwacht( "$naam zonder lijsten: niet te controleren", mm_aibots_status( $naam, '45.148.10.1', array(), $dns_ja ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+}
+verwacht( 'ClaudeBot houdt de lijst anthropic', mm_aibots_controle()['ClaudeBot']['lijsten'], array( 'anthropic' ) );
+verwacht( 'ClaudeBot op 216.73.216.10: bevestigd', mm_aibots_status( 'ClaudeBot', '216.73.216.10', $anthropic, $dns_nee ), MM_AIBOTS_BEVESTIGD );
+verwacht( 'ClaudeBot van elders: onbevestigd', mm_aibots_status( 'ClaudeBot', '45.148.10.1', $anthropic, $dns_nee ), MM_AIBOTS_ONBEVESTIGD );
+verwacht( 'ClaudeBot zonder lijst: niet te controleren', mm_aibots_status( 'ClaudeBot', '45.148.10.1', array(), $dns_nee ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+
+$GLOBALS['opties'] = array();
+$claude_ua         = array(
+	'Claude-User'      => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)',
+	'Claude-SearchBot' => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-SearchBot/1.0; +Searchbot@anthropic.com)',
+	'ClaudeBot'        => 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
+);
+foreach ( $claude_ua as $naam => $tekst ) {
+	verwacht( "$naam herkend", mm_aibots_herken( $tekst ), array( 'bot', $naam ) );
+}
+verwacht( 'log: Claude-User uit de lijst', mm_aibots_verwerk( $claude_ua['Claude-User'], '/', '216.73.216.10', $anthropic, $dns_nee ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+verwacht( 'log: Claude-User van elders', mm_aibots_verwerk( $claude_ua['Claude-User'], '/', '34.162.1.1', $anthropic, $dns_nee ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+verwacht( 'log: Claude-SearchBot', mm_aibots_verwerk( $claude_ua['Claude-SearchBot'], '/over', '34.162.1.1', $anthropic, $dns_nee ), MM_AIBOTS_NIET_TE_CONTROLEREN );
+verwacht( 'log: ClaudeBot uit de lijst', mm_aibots_verwerk( $claude_ua['ClaudeBot'], '/', '216.73.216.10', $anthropic, $dns_nee ), MM_AIBOTS_BEVESTIGD );
+verwacht( 'log: ClaudeBot van elders', mm_aibots_verwerk( $claude_ua['ClaudeBot'], '/', '45.148.10.1', $anthropic, $dns_nee ), MM_AIBOTS_ONBEVESTIGD );
+$log = get_option( MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12' );
+verwacht( 'log: Claude-User alleen niet te controleren', array_keys( $log['bots']['Claude-User'] ), array( MM_AIBOTS_NIET_TE_CONTROLEREN ) );
+verwacht( 'log: Claude-User twee hits op /', $log['bots']['Claude-User'][ MM_AIBOTS_NIET_TE_CONTROLEREN ]['paden'], array( '/' => 2 ) );
+
+/* Eenmalige omzetting van Claude-User en Claude-SearchBot (1.36.1) */
+
+$rij = function ( $paden, $robots, $eerste, $laatste, $dagen ) {
+	return array(
+		'paden'   => $paden,
+		'robots'  => $robots,
+		'eerste'  => $eerste,
+		'laatste' => $laatste,
+		'dagen'   => $dagen,
+	);
+};
+
+$samen = mm_aibots_rij_samenvoegen(
+	$rij( array( '/' => 3, '/over' => 1 ), 1, '2026-12-04', '2026-12-09', array( 9, 4 ) ),
+	$rij( array( '/' => 2, '/contact' => 5 ), 2, '2026-12-02', '2026-12-08', array( 2, 8, 4 ) ),
+	MM_AIBOTS_MAX_PADEN
+);
+verwacht( 'samenvoegen: paden opgeteld', $samen['paden'], array( '/' => 5, '/over' => 1, '/contact' => 5 ) );
+verwacht( 'samenvoegen: robots opgeteld', $samen['robots'], 3 );
+verwacht( 'samenvoegen: vroegste eerste', $samen['eerste'], '2026-12-02' );
+verwacht( 'samenvoegen: laatste laatste', $samen['laatste'], '2026-12-09' );
+verwacht( 'samenvoegen: dagen samen, zonder dubbele', $samen['dagen'], array( 2, 4, 8, 9 ) );
+
+$samen = mm_aibots_rij_samenvoegen(
+	$rij( array( '/a' => 1, '/b' => 1, '(overig)' => 4 ), 0, '2026-12-05', '2026-12-05', array( 5 ) ),
+	$rij( array( '/b' => 2, '/c' => 1, '/d' => 7, '(overig)' => 3 ), 0, '', '', array() ),
+	3
+);
+verwacht( 'limiet: drukste pad erbij, rest onder overig', $samen['paden'], array( '/a' => 1, '/b' => 3, '/d' => 7, '(overig)' => 8 ) );
+verwacht( 'limiet: hits gaan niet verloren', mm_aibots_rij_hits( $samen ), 19 );
+verwacht( 'lege datum in de bron telt niet', array( $samen['eerste'], $samen['laatste'] ), array( '2026-12-05', '2026-12-05' ) );
+
+$samen = mm_aibots_rij_samenvoegen( array(), $rij( array( '/' => 2 ), 1, '2026-12-03', '2026-12-03', array( 3 ) ), MM_AIBOTS_MAX_PADEN );
+verwacht( 'geen rij om in te voegen: bron wordt de rij', $samen, $rij( array( '/' => 2 ), 1, '2026-12-03', '2026-12-03', array( 3 ) ) );
+
+$GLOBALS['opties'] = array(
+	MM_AIBOTS_IPLIJSTEN_OPTIE                  => array( 'anthropic' => array( 'bereiken' => array( '216.73.216.0/22' ) ) ),
+	'mm_aibots_2026-11'                        => array( 'Claude-User' => array( '/' => 4 ) ),
+	MM_AIBOTS_LOG_VOORVOEGSEL . '2026-11'      => array(
+		'schema' => 2,
+		'bots'   => array(
+			'Claude-SearchBot' => array( MM_AIBOTS_ONBEVESTIGD => $rij( array( '/blog/' => 2 ), 1, '2026-11-20', '2026-11-28', array( 20, 28 ) ) ),
+		),
+		'scans'  => 0,
+		'tokens' => array(),
+	),
+	MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12'      => array(
+		'schema' => 2,
+		'bots'   => array(
+			'Claude-User' => array(
+				MM_AIBOTS_BEVESTIGD           => $rij( array( '/' => 1 ), 0, '2026-12-08', '2026-12-08', array( 8 ) ),
+				MM_AIBOTS_ONBEVESTIGD         => $rij( array( '/' => 6, '/diensten/' => 3 ), 0, '2026-12-01', '2026-12-10', array( 1, 5, 10 ) ),
+				MM_AIBOTS_NIET_TE_CONTROLEREN => $rij( array( '/' => 1 ), 2, '2026-12-11', '2026-12-11', array( 11 ) ),
+			),
+			'ClaudeBot'   => array( MM_AIBOTS_ONBEVESTIGD => $rij( array( '/x/' => 1 ), 0, '2026-12-02', '2026-12-02', array( 2 ) ) ),
+			'GPTBot'      => array( MM_AIBOTS_ONBEVESTIGD => $rij( array( '/y/' => 1 ), 0, '2026-12-02', '2026-12-02', array( 2 ) ) ),
+		),
+		'scans'  => 7,
+		'tokens' => array( 'Google-Extended' => 1 ),
+	),
+);
+$oud_crawl = $GLOBALS['opties']['mm_aibots_2026-11'];
+$voor_dec  = $GLOBALS['opties'][ MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12' ];
+
+mm_aibots_crawl_bijwerken();
+
+$nov = get_option( MM_AIBOTS_LOG_VOORVOEGSEL . '2026-11' );
+$dec = get_option( MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12' );
+verwacht( 'omzetten: november zonder bestaande rij', $nov['bots']['Claude-SearchBot'], array( MM_AIBOTS_NIET_TE_CONTROLEREN => $rij( array( '/blog/' => 2 ), 1, '2026-11-20', '2026-11-28', array( 20, 28 ) ) ) );
+verwacht( 'omzetten: geen onbevestigd meer bij Claude-User', isset( $dec['bots']['Claude-User'][ MM_AIBOTS_ONBEVESTIGD ] ), false );
+verwacht(
+	'omzetten: samengevoegd met de rij die er al stond',
+	$dec['bots']['Claude-User'][ MM_AIBOTS_NIET_TE_CONTROLEREN ],
+	$rij( array( '/' => 7, '/diensten/' => 3 ), 2, '2026-12-01', '2026-12-11', array( 1, 5, 10, 11 ) )
+);
+verwacht( 'omzetten: bevestigd blijft staan', $dec['bots']['Claude-User'][ MM_AIBOTS_BEVESTIGD ], $voor_dec['bots']['Claude-User'][ MM_AIBOTS_BEVESTIGD ] );
+verwacht( 'omzetten: ClaudeBot onbevestigd blijft', $dec['bots']['ClaudeBot'], $voor_dec['bots']['ClaudeBot'] );
+verwacht( 'omzetten: andere bots ongemoeid', $dec['bots']['GPTBot'], $voor_dec['bots']['GPTBot'] );
+verwacht( 'omzetten: scans en tokens ongemoeid', array( $dec['scans'], $dec['tokens'] ), array( 7, array( 'Google-Extended' => 1 ) ) );
+verwacht( 'omzetten: totaal hits gelijk', array_sum( mm_aibots_totalen( $dec['bots'] ) ), array_sum( mm_aibots_totalen( $voor_dec['bots'] ) ) );
+verwacht( 'omzetten: oud log zonder controle ongemoeid', get_option( 'mm_aibots_2026-11' ), $oud_crawl );
+verwacht( 'omzetten: versievlag gezet', get_option( MM_AIBOTS_CRAWL_VERSIE_OPTIE ), '1.36.1' );
+
+// Eén keer: een nieuwe onbevestigde rij (zoals een oude versie die zou
+// schrijven) blijft staan, want de vlag staat er al.
+$GLOBALS['opties'][ MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12' ]['bots']['Claude-User'][ MM_AIBOTS_ONBEVESTIGD ] = $rij( array( '/' => 1 ), 0, '2026-12-11', '2026-12-11', array( 11 ) );
+$na_eerste = $GLOBALS['opties'];
+mm_aibots_crawl_bijwerken();
+verwacht( 'tweede keer: niets veranderd', $GLOBALS['opties'], $na_eerste );
+
+// Een site die van 1.35.0 of eerder komt: geen logs met controle, alleen de vlag.
+$GLOBALS['opties'] = array( 'mm_aibots_2026-10' => array( 'Claude-User' => array( '/' => 1 ) ) );
+mm_aibots_crawl_bijwerken();
+verwacht( 'zonder tussenversie: oud log ongemoeid, vlag gezet', $GLOBALS['opties'], array( 'mm_aibots_2026-10' => array( 'Claude-User' => array( '/' => 1 ) ), MM_AIBOTS_CRAWL_VERSIE_OPTIE => '1.36.1' ) );
+
+// Een vlag van een eerdere versie telt als niet bijgewerkt.
+$GLOBALS['opties'] = array(
+	MM_AIBOTS_CRAWL_VERSIE_OPTIE          => '1.36.0',
+	MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12' => array( 'schema' => 2, 'bots' => array( 'Claude-User' => array( MM_AIBOTS_ONBEVESTIGD => $rij( array( '/' => 1 ), 0, '2026-12-11', '2026-12-11', array( 11 ) ) ) ), 'scans' => 0, 'tokens' => array() ),
+);
+mm_aibots_crawl_bijwerken();
+verwacht( 'lagere vlag: wel omgezet', array_keys( get_option( MM_AIBOTS_LOG_VOORVOEGSEL . '2026-12' )['bots']['Claude-User'] ), array( MM_AIBOTS_NIET_TE_CONTROLEREN ) );
 
 /* Het log: een scanner die zich als AI-bot voordoet */
 

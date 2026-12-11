@@ -293,7 +293,11 @@ function mm_aibots_bronlijsten() {
  *
  * Geen lijst en geen DNS: niet te controleren. Dat geldt voor
  * meta-externalagent (Meta publiceert geen lijst), Bytespider (ByteDance),
- * YouBot (You.com) en cohere-ai (Cohere).
+ * YouBot (You.com) en cohere-ai (Cohere). Sinds 1.36.1 ook voor Claude-User
+ * en Claude-SearchBot: Anthropic publiceert geen lijst voor deze user agents.
+ * De lijst 'anthropic' zegt niet voor welke bot hij geldt en past bij
+ * ClaudeBot; een echte fetch van Claude-User kwam daardoor als onbevestigd
+ * binnen. ClaudeBot houdt die lijst.
  *
  * @return array<string, array{lijsten: string[], dns: string[]}>
  */
@@ -302,8 +306,8 @@ function mm_aibots_controle() {
         'OAI-SearchBot'      => ['lijsten' => ['openai_searchbot'], 'dns' => []],
         'ChatGPT-User'       => ['lijsten' => ['openai_user'], 'dns' => []],
         'GPTBot'             => ['lijsten' => ['openai_gptbot'], 'dns' => []],
-        'Claude-SearchBot'   => ['lijsten' => ['anthropic'], 'dns' => []],
-        'Claude-User'        => ['lijsten' => ['anthropic'], 'dns' => []],
+        'Claude-SearchBot'   => ['lijsten' => [], 'dns' => []],
+        'Claude-User'        => ['lijsten' => [], 'dns' => []],
         'ClaudeBot'          => ['lijsten' => ['anthropic'], 'dns' => []],
         'Perplexity-User'    => ['lijsten' => ['perplexity_user'], 'dns' => []],
         'PerplexityBot'      => ['lijsten' => ['perplexitybot'], 'dns' => []],
@@ -828,6 +832,143 @@ function mm_aibots_tel($bot, $status, $pad) {
     update_option($key, $log, false);
 }
 
+/* -------------------------------------------------------------------------
+ * Eenmalig bijwerken van de logs met controle
+ * ---------------------------------------------------------------------- */
+
+// Tot welke versie de logs mm_aibots_crawl_JJJJ-MM zijn bijgewerkt. Valt
+// onder mm_aibots_crawl_%, dus uninstall ruimt hem mee op; opschonen en de
+// maandkeuze slaan hem over, want er staat geen maand aan het eind.
+const MM_AIBOTS_CRAWL_VERSIE_OPTIE = 'mm_aibots_crawl_versie';
+const MM_AIBOTS_CRAWL_VERSIE       = '1.36.1';
+
+// Bots die tot en met 1.36.0 tegen de lijst 'anthropic' werden gecontroleerd
+// en sinds 1.36.1 niet te controleren zijn, zie mm_aibots_controle().
+const MM_AIBOTS_ANTHROPIC_NIET_TE_CONTROLEREN = ['Claude-User', 'Claude-SearchBot'];
+
+/**
+ * Voegt de rij $bron samen in $doel, zoals mm_aibots_tel() ze opbouwt:
+ * paden opgeteld met de padenlimiet $max en (overig), robots opgeteld,
+ * vroegste eerste, laatste laatste en de dagen samen.
+ *
+ * Paden van $bron gaan erbij van veel naar weinig hits, zodat bij een volle
+ * rij de drukste paden hun naam houden. (overig) telt niet mee in de limiet.
+ *
+ * @param array|mixed $doel
+ * @param array|mixed $bron
+ * @param int         $max
+ * @return array
+ */
+function mm_aibots_rij_samenvoegen($doel, $bron, $max) {
+    $leeg = ['paden' => [], 'robots' => 0, 'eerste' => '', 'laatste' => '', 'dagen' => []];
+    $doel = (is_array($doel) ? $doel : []) + $leeg;
+    $bron = (is_array($bron) ? $bron : []) + $leeg;
+
+    $paden  = (array) $doel['paden'];
+    $erbij  = (array) $bron['paden'];
+    $overig = (int) ($paden['(overig)'] ?? 0) + (int) ($erbij['(overig)'] ?? 0);
+    unset($paden['(overig)'], $erbij['(overig)']);
+
+    arsort($erbij);
+    foreach ($erbij as $pad => $hits) {
+        $hits = (int) $hits;
+        if (isset($paden[$pad])) {
+            $paden[$pad] = (int) $paden[$pad] + $hits;
+        } elseif (count($paden) < $max) {
+            $paden[$pad] = $hits;
+        } else {
+            $overig += $hits;
+        }
+    }
+    if ($overig > 0) {
+        $paden['(overig)'] = $overig;
+    }
+
+    // Leeg betekent geen datum: dan telt de andere.
+    $eerste = [];
+    foreach ([(string) $doel['eerste'], (string) $bron['eerste']] as $datum) {
+        if ($datum !== '') {
+            $eerste[] = $datum;
+        }
+    }
+    sort($eerste);
+    $laatste = [(string) $doel['laatste'], (string) $bron['laatste']];
+    rsort($laatste);
+
+    $dagen = array_values(array_unique(array_map('intval', array_merge((array) $doel['dagen'], (array) $bron['dagen']))));
+    sort($dagen);
+
+    $doel['paden']   = $paden;
+    $doel['robots']  = (int) $doel['robots'] + (int) $bron['robots'];
+    $doel['eerste']  = $eerste ? $eerste[0] : '';
+    $doel['laatste'] = $laatste[0];
+    $doel['dagen']   = $dagen;
+
+    return $doel;
+}
+
+/**
+ * Zet in één log de onbevestigde hits van Claude-User en Claude-SearchBot
+ * over naar niet te controleren. Een rij die daar al staat wordt
+ * samengevoegd; de onbevestigde rij valt daarna weg. Een log zonder zulke
+ * rijen komt ongewijzigd terug.
+ *
+ * @param array|mixed $log
+ * @return array|mixed
+ */
+function mm_aibots_log_anthropic_omzetten($log) {
+    if (!is_array($log) || empty($log['bots']) || !is_array($log['bots'])) {
+        return $log;
+    }
+
+    foreach (MM_AIBOTS_ANTHROPIC_NIET_TE_CONTROLEREN as $bot) {
+        if (!isset($log['bots'][$bot][MM_AIBOTS_ONBEVESTIGD])) {
+            continue;
+        }
+        $log['bots'][$bot][MM_AIBOTS_NIET_TE_CONTROLEREN] = mm_aibots_rij_samenvoegen(
+            $log['bots'][$bot][MM_AIBOTS_NIET_TE_CONTROLEREN] ?? [],
+            $log['bots'][$bot][MM_AIBOTS_ONBEVESTIGD],
+            MM_AIBOTS_MAX_PADEN
+        );
+        unset($log['bots'][$bot][MM_AIBOTS_ONBEVESTIGD]);
+    }
+
+    return $log;
+}
+
+/**
+ * Werkt de bestaande logs met controle eenmalig bij. Draait zodra de
+ * versievlag ontbreekt of lager is, dus ook op een site die van 1.35.0 of
+ * eerder in één keer naar een latere versie gaat (dan zijn er geen logs met
+ * controle en zet hij alleen de vlag), en op een site waar de module pas na
+ * de update aangaat. Daarna kost het niets: de vlag wordt automatisch
+ * geladen.
+ */
+add_action('init', 'mm_aibots_crawl_bijwerken', 0);
+
+function mm_aibots_crawl_bijwerken() {
+    if (version_compare((string) get_option(MM_AIBOTS_CRAWL_VERSIE_OPTIE, ''), MM_AIBOTS_CRAWL_VERSIE, '>=')) {
+        return;
+    }
+
+    global $wpdb;
+    $namen = $wpdb->get_col(
+        "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'mm\\_aibots\\_crawl\\_%'"
+    );
+    foreach ((array) $namen as $naam) {
+        if (!preg_match('/^mm_aibots_crawl_\d{4}-\d{2}$/', (string) $naam)) {
+            continue;
+        }
+        $log   = get_option($naam, null);
+        $nieuw = mm_aibots_log_anthropic_omzetten($log);
+        if ($nieuw !== $log) {
+            update_option($naam, $nieuw, false);
+        }
+    }
+
+    update_option(MM_AIBOTS_CRAWL_VERSIE_OPTIE, MM_AIBOTS_CRAWL_VERSIE, true);
+}
+
 /**
  * Ruimt logs op die ouder zijn dan zes maanden.
  */
@@ -1086,7 +1227,7 @@ function mm_aibots_uitleg() {
     echo '<div style="max-width:820px;margin:.5em 0 1em;padding:.6em 1em;background:#fff;border-left:4px solid #72aee6;">'
         . '<p style="margin:.4em 0;"><strong>Bevestigd</strong>: het verzoek kwam echt van de partij achter de bot. Het IP-adres staat in de lijst die OpenAI, Anthropic, Perplexity, Google, Apple en anderen zelf publiceren. Alleen deze cijfers zijn hard.</p>'
         . '<p style="margin:.4em 0;"><strong>Onbevestigd</strong>: er stond wel de naam van een bekende bot in het verzoek, maar het kwam niet van die partij. Iedereen kan zich ChatGPT of Googlebot noemen; meestal is dit een scanner of een scraper die zich vermomt. Tel dit niet als bezoek van een AI.</p>'
-        . '<p style="margin:.4em 0;"><strong>Niet te controleren</strong>: de partij publiceert niet waar haar bot vandaan komt (Meta, ByteDance, You.com, Cohere), of de lijst was nog niet opgehaald. Kan echt zijn, kan nep zijn.</p>'
+        . '<p style="margin:.4em 0;"><strong>Niet te controleren</strong>: de partij publiceert niet waar haar bot vandaan komt (Meta, ByteDance, You.com, Cohere, en Anthropic voor Claude-User en Claude-SearchBot), of de lijst was nog niet opgehaald. Kan echt zijn, kan nep zijn.</p>'
         . '</div>';
 }
 
