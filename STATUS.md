@@ -4,17 +4,12 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Branch `dev-1.37.0` met een pull request naar `main`. Laatste release: v1.36.1 (15 december 2026).
-
-- Afbeeldingen: ruimte en voorrang: het sitelogo in de header laadt altijd direct, zodat EWWW het niet via een identieke lazy kopie in footer of popup alsnog lazy maakt.
-- Lettertype voorladen: ook Custom Fonts van Elementor Pro (woff2, anders woff, ook variabele lettertypes).
-- Getest met de testgevallen in `tests/`, nog niet op een echte site.
+Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.37.0 (15 december 2026), nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. Pull request van `dev-1.37.0` mergen als alle checks van Controles groen zijn, daarna release v1.37.0 met de bijlage `mediamora-toolkit.zip`.
-2. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
-3. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
+1. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
+2. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
 
 ## Gepland
 
@@ -40,4 +35,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 15 december 2026, Claude Code (dev-1.37.0)
+Laatst bijgewerkt: 15 december 2026, Claude Code (release v1.37.0)
