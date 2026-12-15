@@ -4,26 +4,35 @@
  * Wordt alleen geladen als de module aanstaat.
  *
  * Elementor zet Google Fonts lokaal neer (optie elementor_local_google_fonts)
- * met font-display: swap. Op mobiel komt het tekstlettertype daardoor pas na
- * de eerste weergave binnen: de alinea's worden opnieuw opgemaakt en de
- * pagina verspringt (CLS). Deze module zet één preload in de head voor het
- * woff2-bestand van het tekstlettertype uit de kit, zodat het er al is als de
- * tekst voor het eerst wordt getekend.
+ * met font-display: swap, en een Custom Font van Elementor Pro komt pas
+ * binnen als de CSS het vraagt. Het tekstlettertype komt daardoor pas na de
+ * eerste weergave binnen: de alinea's worden opnieuw opgemaakt en de pagina
+ * verspringt (CLS). Deze module zet één preload in de head voor het bestand
+ * van het tekstlettertype uit de kit, zodat het er al is als de tekst voor
+ * het eerst wordt getekend.
  *
- * Welk bestand: de typografie "text" uit de actieve kit (zonder lettertype
- * "secondary"), met het gewicht en de stijl die daar staan. Daarvan het
- * @font-face-blok uit uploads/elementor/google-fonts/css/<familie>.css met de
- * latin-subset (unicode-range begint met U+0000-00FF). Op de stijl letten: in
- * die CSS staan de cursieve blokken vóór de rechte, en bij een variabel
- * lettertype hebben alle gewichten van een stijl hetzelfde bestand.
+ * Welk lettertype: de typografie "text" uit de actieve kit (zonder lettertype
+ * "secondary"), met het gewicht en de stijl die daar staan.
+ *
+ * Bij een Google Font: het @font-face-blok uit
+ * uploads/elementor/google-fonts/css/<familie>.css met de latin-subset
+ * (unicode-range begint met U+0000-00FF). Op de stijl letten: in die CSS
+ * staan de cursieve blokken vóór de rechte, en bij een variabel lettertype
+ * hebben alle gewichten van een stijl hetzelfde bestand.
+ *
+ * Bij een Custom Font (post_type elementor_font met de familie als titel):
+ * uit de meta elementor_font_files de variant met hetzelfde font_weight en
+ * font_style, bij een variabel lettertype (font_type variable) de variant
+ * waarvan het gewichtsbereik het gewicht dekt. Liever het woff2-bestand,
+ * anders woff, en alleen als het in de eigen uploadsmap op schijf staat.
  *
  * Bewust maar één bestand: meer preloads concurreren met de CSS en met de
  * preload van de hero, en maken de pagina juist trager. Met het vinkje op het
  * tabblad Snelheid komt het kopletterype ("primary") erbij, als dat een ander
  * bestand is.
  *
- * Doet niets zonder lokale Google Fonts, bij een systeem- of eigen lettertype,
- * of als het bestand niet op schijf staat.
+ * Doet niets bij een systeemlettertype, bij een Google Font als die niet
+ * lokaal staan, of als het bestand niet op schijf staat.
  *
  * Staat standaard uit: de preload deelt de bandbreedte met de CSS en maakt de
  * eerste weergave iets trager (op geertjedokter.nl +0,24 s FCP). Alleen
@@ -44,6 +53,12 @@ const MM_FONT_PRELOAD_KOP_OPTIE = 'mm_font_preload_kop';
  * staat erin, zie mm_font_preload_bestanden().
  */
 const MM_FONT_PRELOAD_TRANSIENT = 'mm_font_preload';
+
+/**
+ * Post type en meta van de Custom Fonts van Elementor Pro.
+ */
+const MM_FONT_PRELOAD_CUSTOM_TYPE = 'elementor_font';
+const MM_FONT_PRELOAD_CUSTOM_META = 'elementor_font_files';
 
 /**
  * Ook het kopletterype voorladen? Standaard niet.
@@ -208,6 +223,146 @@ function mm_font_preload_pad( $url, $uploads ) {
 }
 
 /**
+ * Pad op schijf bij de url van een Custom Font, of een lege string. Even
+ * strikt als mm_font_preload_pad(), maar Elementor Pro zet de bestanden in de
+ * gewone mediamap (bijvoorbeeld uploads/2026/12/), dus submappen mogen. Alleen
+ * .woff2 en .woff, alleen onder de eigen uploadsmap, en elk deel van het pad
+ * begint met een letter, cijfer, _ of -: geen .., geen verborgen mappen, geen
+ * lege delen en geen gecodeerde tekens.
+ *
+ * @param string $url
+ * @param array  $uploads Uitkomst van wp_upload_dir().
+ * @return string
+ */
+function mm_font_preload_custom_pad( $url, $uploads ) {
+
+	if ( '' === $url || empty( $uploads['baseurl'] ) || empty( $uploads['basedir'] ) ) {
+		return '';
+	}
+
+	$zonder_schema = function ( $adres ) {
+		return preg_replace( '#^https?:#i', '', (string) $adres );
+	};
+
+	$basis = trailingslashit( $zonder_schema( $uploads['baseurl'] ) );
+	$adres = $zonder_schema( strtok( $url, '?#' ) );
+
+	if ( 0 !== strpos( $adres, $basis ) ) {
+		return '';
+	}
+
+	$bestand = substr( $adres, strlen( $basis ) );
+	if ( '' === $bestand || false !== strpos( $bestand, '..' ) ) {
+		return '';
+	}
+	if ( ! preg_match( '#^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.woff2?$#iD', $bestand ) ) {
+		return '';
+	}
+
+	return trailingslashit( $uploads['basedir'] ) . $bestand;
+}
+
+/**
+ * Kiest uit de varianten van een Custom Font (meta elementor_font_files) de
+ * url om voor te laden. Een statische variant past als font_weight en
+ * font_style gelijk zijn aan die uit de kit. Een variabele variant (font_type
+ * variable) past bij dezelfde stijl als het gewicht binnen het bereik valt:
+ * variable_weight_min tot variable_weight_max als variable_weight aanstaat,
+ * anders 1 tot 1000, net als Elementor Pro.
+ *
+ * Eerst woff2 in alle passende varianten, dan pas woff. Een url telt alleen
+ * als mm_font_preload_custom_pad() er een pad van maakt en, met $bestaat, het
+ * bestand er staat.
+ *
+ * @param mixed         $varianten Meta elementor_font_files.
+ * @param int           $gewicht
+ * @param string        $stijl     normal of italic.
+ * @param array         $uploads   Uitkomst van wp_upload_dir().
+ * @param callable|null $bestaat   Krijgt het pad, geeft true als het bestand er staat.
+ * @return string De url, of een lege string.
+ */
+function mm_font_preload_kies_variant( $varianten, $gewicht, $stijl, $uploads, $bestaat = null ) {
+
+	if ( ! is_array( $varianten ) ) {
+		return '';
+	}
+
+	$passend = array();
+	foreach ( $varianten as $variant ) {
+		if ( ! is_array( $variant ) ) {
+			continue;
+		}
+
+		$variant_stijl = isset( $variant['font_style'] ) && in_array( $variant['font_style'], array( 'italic', 'oblique' ), true ) ? 'italic' : 'normal';
+		if ( $variant_stijl !== $stijl ) {
+			continue;
+		}
+
+		if ( isset( $variant['font_type'] ) && 'variable' === $variant['font_type'] ) {
+			$van = 1;
+			$tot = 1000;
+			if ( isset( $variant['variable_weight'] ) && 'yes' === $variant['variable_weight'] ) {
+				if ( isset( $variant['variable_weight_min'] ) && is_numeric( $variant['variable_weight_min'] ) ) {
+					$van = (int) $variant['variable_weight_min'];
+				}
+				if ( isset( $variant['variable_weight_max'] ) && is_numeric( $variant['variable_weight_max'] ) ) {
+					$tot = (int) $variant['variable_weight_max'];
+				}
+			}
+			if ( $gewicht < $van || $gewicht > $tot ) {
+				continue;
+			}
+		} elseif ( mm_font_preload_gewicht( isset( $variant['font_weight'] ) ? $variant['font_weight'] : '' ) !== $gewicht ) {
+			continue;
+		}
+
+		$passend[] = $variant;
+	}
+
+	foreach ( array( 'woff2', 'woff' ) as $soort ) {
+		foreach ( $passend as $variant ) {
+			if ( empty( $variant[ $soort ]['url'] ) || ! is_string( $variant[ $soort ]['url'] ) ) {
+				continue;
+			}
+			$url = $variant[ $soort ]['url'];
+			if ( strtolower( pathinfo( (string) strtok( $url, '?#' ), PATHINFO_EXTENSION ) ) !== $soort ) {
+				continue;
+			}
+			$pad = mm_font_preload_custom_pad( $url, $uploads );
+			if ( '' === $pad || ( null !== $bestaat && ! call_user_func( $bestaat, $pad ) ) ) {
+				continue;
+			}
+			return $url;
+		}
+	}
+
+	return '';
+}
+
+/**
+ * Pad op schijf bij een url uit mm_font_preload_bestanden(): een lokaal
+ * Google Font of een Custom Font. Lege string als het geen van beide is.
+ *
+ * @param string $url
+ * @param array  $uploads Uitkomst van wp_upload_dir().
+ * @return string
+ */
+function mm_font_preload_bestand_pad( $url, $uploads ) {
+	$pad = mm_font_preload_pad( $url, $uploads );
+	return '' !== $pad ? $pad : mm_font_preload_custom_pad( $url, $uploads );
+}
+
+/**
+ * MIME-type voor de preload, uit de extensie van de url.
+ *
+ * @param string $url
+ * @return string font/woff2 of font/woff.
+ */
+function mm_font_preload_mime( $url ) {
+	return 'woff' === strtolower( pathinfo( (string) strtok( (string) $url, '?#' ), PATHINFO_EXTENSION ) ) ? 'font/woff' : 'font/woff2';
+}
+
+/**
  * Het css-bestand van Elementor bij deze familie, of een lege string.
  * Bestandsnaam: de familienaam in kleine letters zonder spaties, zoals
  * montserrat.css of kleeone.css.
@@ -225,6 +380,22 @@ function mm_font_preload_css_pad( $familie, $uploads ) {
 }
 
 /**
+ * Soort lettertype volgens Elementor: googlefonts, custom, system en zo
+ * verder. Een lege string als Elementor de familie niet kent of er niet is.
+ *
+ * @param string $familie
+ * @return string
+ */
+function mm_font_preload_font_type( $familie ) {
+	if ( ! class_exists( '\Elementor\Fonts' ) || ! method_exists( '\Elementor\Fonts', 'get_font_type' ) ) {
+		return '';
+	}
+	// Geeft false bij een onbekende familie.
+	$soort = \Elementor\Fonts::get_font_type( $familie );
+	return $soort ? $soort : '';
+}
+
+/**
  * Is dit een Google Font volgens Elementor? Een systeem- of eigen lettertype
  * staat niet lokaal in google-fonts.
  *
@@ -232,25 +403,62 @@ function mm_font_preload_css_pad( $familie, $uploads ) {
  * @return bool
  */
 function mm_font_preload_google_font( $familie ) {
-	if ( ! class_exists( '\Elementor\Fonts' ) || ! method_exists( '\Elementor\Fonts', 'get_font_type' ) ) {
-		return false;
-	}
-	return 'googlefonts' === \Elementor\Fonts::get_font_type( $familie );
+	return 'googlefonts' === mm_font_preload_font_type( $familie );
 }
 
 /**
- * De lettertypen uit de kit die in aanmerking komen: text (anders secondary),
- * en met het vinkje ook primary. Alleen lokale Google Fonts.
+ * De gepubliceerde Custom Font van Elementor Pro met deze familie als titel,
+ * of null. Alleen zoeken als Elementor de familie als custom kent, of als
+ * Elementor hem niet kent; niet bij een Google Font of systeemlettertype.
+ * Per verzoek onthouden.
  *
- * @return array[] Per typografie: familie, gewicht, stijl en css (pad).
+ * @param string $familie
+ * @return WP_Post|null
  */
-function mm_font_preload_kandidaten( $kit_id, $uploads ) {
+function mm_font_preload_custom_font( $familie ) {
 
-	if ( '1' !== (string) get_option( 'elementor_local_google_fonts', '0' ) || '0' === (string) get_option( 'elementor_google_font', '1' ) ) {
-		return array();
+	static $cache = array();
+
+	if ( array_key_exists( $familie, $cache ) ) {
+		return $cache[ $familie ];
 	}
 
-	$instellingen = get_post_meta( $kit_id, '_elementor_page_settings', true );
+	$cache[ $familie ] = null;
+
+	$soort = mm_font_preload_font_type( $familie );
+	if ( '' !== $soort && 'custom' !== $soort ) {
+		return null;
+	}
+
+	$posts = get_posts(
+		array(
+			'post_type'        => MM_FONT_PRELOAD_CUSTOM_TYPE,
+			'post_status'      => 'publish',
+			'title'            => $familie,
+			'numberposts'      => 1,
+			'orderby'          => 'ID',
+			'order'            => 'ASC',
+			'no_found_rows'    => true,
+			'suppress_filters' => true,
+		)
+	);
+
+	if ( $posts && $familie === $posts[0]->post_title ) {
+		$cache[ $familie ] = $posts[0];
+	}
+
+	return $cache[ $familie ];
+}
+
+/**
+ * De typografieën uit de kit die in aanmerking komen: text (anders
+ * secondary), en met het vinkje ook primary.
+ *
+ * @param mixed $instellingen _elementor_page_settings van de kit.
+ * @return array[] Per typografie: familie, gewicht en stijl.
+ */
+function mm_font_preload_typografieen( $instellingen ) {
+
 	if ( ! is_array( $instellingen ) ) {
 		return array();
 	}
@@ -265,15 +473,39 @@ function mm_font_preload_kandidaten( $kit_id, $uploads ) {
 		$lijst[] = mm_font_preload_kit_typografie( $instellingen, 'primary' );
 	}
 
+	return array_values( array_filter( $lijst ) );
+}
+
+/**
+ * De lettertypen uit de kit die in aanmerking komen, zie
+ * mm_font_preload_typografieen(). Een lokaal Google Font krijgt het pad van
+ * zijn css-bestand (css), een Custom Font zijn post (custom).
+ *
+ * @return array[] Per typografie: familie, gewicht, stijl en css of custom.
+ */
+function mm_font_preload_kandidaten( $kit_id, $uploads ) {
+
+	$google_lokaal = '1' === (string) get_option( 'elementor_local_google_fonts', '0' ) && '0' !== (string) get_option( 'elementor_google_font', '1' );
+
 	$kandidaten = array();
-	foreach ( array_filter( $lijst ) as $typografie ) {
-		if ( ! mm_font_preload_google_font( $typografie['familie'] ) ) {
+	foreach ( mm_font_preload_typografieen( get_post_meta( $kit_id, '_elementor_page_settings', true ) ) as $typografie ) {
+
+		if ( mm_font_preload_google_font( $typografie['familie'] ) ) {
+			if ( ! $google_lokaal ) {
+				continue;
+			}
+			$css = mm_font_preload_css_pad( $typografie['familie'], $uploads );
+			if ( '' !== $css && is_readable( $css ) ) {
+				$typografie['css'] = $css;
+				$kandidaten[]      = $typografie;
+			}
 			continue;
 		}
-		$css = mm_font_preload_css_pad( $typografie['familie'], $uploads );
-		if ( '' !== $css && is_readable( $css ) ) {
-			$typografie['css'] = $css;
-			$kandidaten[]      = $typografie;
+
+		$post = mm_font_preload_custom_font( $typografie['familie'] );
+		if ( $post ) {
+			$typografie['custom'] = $post;
+			$kandidaten[]         = $typografie;
 		}
 	}
 
@@ -283,9 +515,10 @@ function mm_font_preload_kandidaten( $kit_id, $uploads ) {
 /**
  * De url's om voor te laden, hooguit twee en zonder dubbele. Gecachet in een
  * transient; de sleutel bevat de kit, het moment waarop die is opgeslagen, het
- * vinkje en de filemtime van de css-bestanden. Genereert Elementor de fonts
- * opnieuw (met een andere hash in de bestandsnaam), dan verandert het
- * css-bestand en wordt er opnieuw gezocht.
+ * vinkje, de filemtime van de css-bestanden en de post_modified_gmt van de
+ * Custom Fonts uit de kit. Genereert Elementor de fonts opnieuw (met een
+ * andere hash in de bestandsnaam), dan verandert het css-bestand en wordt er
+ * opnieuw gezocht.
  *
  * @return string[]
  */
@@ -302,15 +535,25 @@ function mm_font_preload_bestanden() {
 	}
 
 	// De css-paden hangen alleen van de kit af. Voor de sleutel de filemtime
-	// van beide mogelijke bestanden, zodat de cache zonder te parsen te
-	// controleren is.
+	// van de mogelijke bestanden, zodat de cache zonder te parsen te
+	// controleren is. Bij een Custom Font het moment waarop die is opgeslagen.
 	$instellingen = get_post_meta( $kit_id, '_elementor_page_settings', true );
 	$mtimes       = array();
+	$custom       = array();
 	foreach ( array( 'text', 'secondary', 'primary' ) as $id ) {
 		$typografie = is_array( $instellingen ) ? mm_font_preload_kit_typografie( $instellingen, $id ) : null;
 		if ( $typografie ) {
 			$css      = mm_font_preload_css_pad( $typografie['familie'], $uploads );
 			$mtimes[] = '' !== $css && file_exists( $css ) ? (int) filemtime( $css ) : 0;
+		}
+	}
+	foreach ( mm_font_preload_typografieen( $instellingen ) as $typografie ) {
+		if ( mm_font_preload_google_font( $typografie['familie'] ) ) {
+			continue;
+		}
+		$post = mm_font_preload_custom_font( $typografie['familie'] );
+		if ( $post ) {
+			$custom[] = $post->ID . ':' . $post->post_modified_gmt;
 		}
 	}
 
@@ -325,6 +568,7 @@ function mm_font_preload_bestanden() {
 				mm_font_preload_kop_aan() ? 1 : 0,
 				(string) get_option( 'elementor_local_google_fonts', '0' ),
 				implode( ',', $mtimes ),
+				implode( ',', $custom ),
 			)
 		)
 	);
@@ -336,9 +580,13 @@ function mm_font_preload_bestanden() {
 
 	$urls = array();
 	foreach ( mm_font_preload_kandidaten( $kit_id, $uploads ) as $typografie ) {
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Lokaal CSS-bestand van Elementor in uploads, geen URL.
-		$url = mm_font_preload_zoek_url( (string) file_get_contents( $typografie['css'] ), $typografie['gewicht'], $typografie['stijl'] );
-		if ( '' !== $url && ! in_array( $url, $urls, true ) ) {
+		if ( isset( $typografie['custom'] ) ) {
+			$url = mm_font_preload_kies_variant( get_post_meta( $typografie['custom']->ID, MM_FONT_PRELOAD_CUSTOM_META, true ), $typografie['gewicht'], $typografie['stijl'], $uploads, 'is_file' );
+		} else {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Lokaal CSS-bestand van Elementor in uploads, geen URL.
+			$url = mm_font_preload_zoek_url( (string) file_get_contents( $typografie['css'] ), $typografie['gewicht'], $typografie['stijl'] );
+		}
+		if ( '' !== $url && ! in_array( $url, $urls, true ) && count( $urls ) < 2 ) {
 			$urls[] = $url;
 		}
 	}
@@ -364,13 +612,14 @@ function mm_font_preload_head() {
 	$uploads = wp_upload_dir( null, false );
 
 	foreach ( mm_font_preload_bestanden() as $url ) {
-		$pad = mm_font_preload_pad( $url, $uploads );
+		$pad = mm_font_preload_bestand_pad( $url, $uploads );
 		if ( '' === $pad || ! is_file( $pad ) ) {
 			continue;
 		}
 		printf(
-			'<link rel="preload" href="%s" as="font" type="font/woff2" crossorigin>' . "\n",
-			esc_url( set_url_scheme( $url ) )
+			'<link rel="preload" href="%s" as="font" type="%s" crossorigin>' . "\n",
+			esc_url( set_url_scheme( $url ) ),
+			esc_attr( mm_font_preload_mime( $url ) )
 		);
 	}
 }
@@ -383,6 +632,21 @@ add_action( 'save_post', 'mm_font_preload_kit_opgeslagen' );
 
 function mm_font_preload_kit_opgeslagen( $post_id ) {
 	if ( (int) $post_id === (int) get_option( 'elementor_active_kit', 0 ) ) {
+		delete_transient( MM_FONT_PRELOAD_TRANSIENT );
+	}
+}
+
+/**
+ * Custom Font opgeslagen of de bestanden gewijzigd: de cache weg. Elementor Pro
+ * schrijft elementor_font_files pas tijdens save_post, dus ook op de meta.
+ */
+add_action( 'save_post_' . MM_FONT_PRELOAD_CUSTOM_TYPE, 'mm_font_preload_cache_weg' );
+add_action( 'added_post_meta', 'mm_font_preload_meta_gewijzigd', 10, 3 );
+add_action( 'updated_post_meta', 'mm_font_preload_meta_gewijzigd', 10, 3 );
+add_action( 'deleted_post_meta', 'mm_font_preload_meta_gewijzigd', 10, 3 );
+
+function mm_font_preload_meta_gewijzigd( $meta_id, $object_id, $meta_key ) {
+	if ( MM_FONT_PRELOAD_CUSTOM_META === $meta_key ) {
 		delete_transient( MM_FONT_PRELOAD_TRANSIENT );
 	}
 }
@@ -401,22 +665,38 @@ function mm_font_preload_cache_weg() {
  */
 function mm_font_preload_status_regel() {
 
-	if ( '1' !== (string) get_option( 'elementor_local_google_fonts', '0' ) ) {
-		return 'Doet niets: Google Fonts staan niet lokaal in Elementor';
-	}
-
 	$uploads = wp_upload_dir( null, false );
 	$namen   = array();
 	foreach ( mm_font_preload_bestanden() as $url ) {
-		$pad = mm_font_preload_pad( $url, $uploads );
+		$pad = mm_font_preload_bestand_pad( $url, $uploads );
 		if ( '' !== $pad && is_file( $pad ) ) {
 			$namen[] = basename( $pad );
 		}
 	}
 
-	if ( ! $namen ) {
-		return 'Geen bestand gevonden: geen lokaal Google Font in de kit';
+	if ( $namen ) {
+		return 'Laadt voor: ' . esc_html( implode( ', ', $namen ) );
 	}
 
-	return 'Laadt voor: ' . esc_html( implode( ', ', $namen ) );
+	// Een Custom Font in de kit staat los van de lokale Google Fonts.
+	$custom = false;
+	$kit_id = (int) get_option( 'elementor_active_kit', 0 );
+	if ( $kit_id ) {
+		foreach ( mm_font_preload_typografieen( get_post_meta( $kit_id, '_elementor_page_settings', true ) ) as $typografie ) {
+			if ( ! mm_font_preload_google_font( $typografie['familie'] ) && mm_font_preload_custom_font( $typografie['familie'] ) ) {
+				$custom = true;
+				break;
+			}
+		}
+	}
+
+	if ( $custom ) {
+		return 'Geen bestand gevonden: geen woff2- of woff-bestand in de uploadsmap bij het gewicht en de stijl van de Custom Font in de kit';
+	}
+
+	if ( '1' !== (string) get_option( 'elementor_local_google_fonts', '0' ) ) {
+		return 'Doet niets: Google Fonts staan niet lokaal in Elementor en de kit heeft geen Custom Font';
+	}
+
+	return 'Geen bestand gevonden: geen lokaal Google Font of Custom Font in de kit';
 }

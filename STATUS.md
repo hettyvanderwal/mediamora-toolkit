@@ -4,11 +4,12 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.36.1 (15 december 2026).
+Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.37.0 (15 december 2026), nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. Niets ingepland; het volgende punt start wanneer Hetty er een opdracht voor geeft.
+1. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
+2. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
 
 ## Gepland
 
@@ -34,4 +35,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 15 december 2026, Claude Code (antwoorden van Hetty verwerkt)
+Laatst bijgewerkt: 15 december 2026, Claude Code (release v1.37.0)

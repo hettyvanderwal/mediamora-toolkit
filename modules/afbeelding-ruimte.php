@@ -19,6 +19,18 @@
  *    skip-lazy en data-no-lazy="1", zodat WordPress, EWWW en LiteSpeed ze niet
  *    lazyloaden. Dat is vaak de LCP.
  *
+ * 3. Het logo in de header. De sitelogo-widget (theme-site-logo) in het
+ *    Theme Builder-template van de locatie header krijgt dezelfde voorrang,
+ *    waar in de header hij ook staat. Reden: vaak staat exact dezelfde
+ *    <img> ook in de footer en in een popup (mobiel menu). EWWW slaat de
+ *    eerste afbeeldingen over, maar zet de lazy versie daarna met
+ *    str_replace op de hele buffer neer. Lazyloadt EWWW de kopie in de
+ *    footer, dan krijgt de identieke tag in de header ook de placeholder en
+ *    verschijnt het headerlogo pas na de JavaScript. Met loading="eager",
+ *    skip-lazy en data-no-lazy wijkt de headertag af en raakt die
+ *    str_replace hem niet meer. Andere afbeeldingen in de header, en het logo
+ *    in footer en popups, blijven lazy.
+ *
  * Bewust geen fetchpriority: Hero-preload geeft de achtergrond van de hero al
  * voorrang, en twee bronnen met high gaan met elkaar concurreren.
  *
@@ -59,7 +71,8 @@ function mm_afbeelding_ruimte_widgets() {
  * op deze pagina rendert.
  *
  * Header, footer, popups en loop-items hebben een eigen document-ID en
- * vallen er dus buiten. Op een pagina met een single-template valt ook de
+ * vallen er dus buiten. Voor de header is er één uitzondering: het logo, zie
+ * mm_afbeelding_ruimte_header(). Op een pagina met een single-template valt ook de
  * eigen inhoud van de pagina (via de widget Berichtinhoud) erbuiten: die
  * staat niet bovenaan, het template wel.
  * ---------------------------------------------------------------------- */
@@ -94,11 +107,41 @@ function mm_afbeelding_ruimte_hoofddocument() {
 }
 
 /**
+ * ID van het Theme Builder-template van de locatie header, net als het
+ * hoofddocument via de conditions manager van Elementor Pro.
+ *
+ * @return int ID van het headerdocument, of 0 als dat er niet is.
+ */
+function mm_afbeelding_ruimte_header() {
+
+	static $id = null;
+	if ( null !== $id ) {
+		return $id;
+	}
+
+	// De conditions hangen van de query af, dus pas daarna bepalen.
+	if ( is_admin() || ! did_action( 'wp' ) ) {
+		return 0;
+	}
+
+	$id = mm_afbeelding_ruimte_template( 'header' );
+
+	return $id;
+}
+
+/**
+ * Widgets in de header die voorrang krijgen: alleen het sitelogo.
+ */
+function mm_afbeelding_ruimte_header_widgets() {
+	return array( 'theme-site-logo' );
+}
+
+/**
  * ID van het Theme Builder-template dat Elementor Pro voor deze locatie
  * rendert, of 0. Zelfde aanpak als mm_hero_preload_template(), maar
  * een eigen kopie: Hero-preload kan uit staan.
  *
- * @param string $locatie 'single' of 'archive'.
+ * @param string $locatie 'single', 'archive' of 'header'.
  * @return int
  */
 function mm_afbeelding_ruimte_template( $locatie ) {
@@ -118,7 +161,7 @@ function mm_afbeelding_ruimte_template( $locatie ) {
 			return 0;
 		}
 
-		// Gesorteerd op prioriteit; single en archive tonen er maar één.
+		// Gesorteerd op prioriteit; single, archive en header tonen er maar één.
 		$documenten = $conditions->get_documents_for_location( $locatie );
 		if ( empty( $documenten ) || ! is_array( $documenten ) ) {
 			return 0;
@@ -144,7 +187,8 @@ function mm_afbeelding_ruimte_template( $locatie ) {
  * settings van de widget. Daarom markeren we vooraf, op
  * elementor/frontend/builder_content_data. Dat filter krijgt de
  * elementboom van één document met het document-ID erbij, dus daar is te
- * bepalen of het het hoofddocument is en wat het eerste top-level element is.
+ * bepalen of het het hoofddocument is en wat het eerste top-level element is,
+ * of dat het de header is.
  *
  * De markering gaat in _css_classes. Dat is een geregistreerde control van
  * elke widget, dus hij komt gegarandeerd terug in de settings die het
@@ -165,6 +209,19 @@ function mm_afbeelding_ruimte_markeer( $data, $post_id = 0 ) {
 	}
 
 	if ( ! is_array( $data ) || ! $data || ! $post_id ) {
+		return $data;
+	}
+
+	// De header: alleen het sitelogo, in de hele boom. Niet alleen het
+	// eerste top-level element, want het logo kan in een rij naast het menu
+	// of in een tweede container staan.
+	$header = mm_afbeelding_ruimte_header();
+	if ( $header && (int) $post_id === $header ) {
+		foreach ( $data as $i => $element ) {
+			if ( is_array( $element ) ) {
+				$data[ $i ] = mm_afbeelding_ruimte_markeer_element( $element, mm_afbeelding_ruimte_header_widgets() );
+			}
+		}
 		return $data;
 	}
 
@@ -191,12 +248,17 @@ function mm_afbeelding_ruimte_markeer( $data, $post_id = 0 ) {
 /**
  * Markeert de afbeeldingswidgets in dit element en alles eronder.
  *
- * @param array $element Een element uit de Elementor-data.
+ * @param array         $element Een element uit de Elementor-data.
+ * @param string[]|null $widgets Welke widgets; null is mm_afbeelding_ruimte_widgets().
  * @return array
  */
-function mm_afbeelding_ruimte_markeer_element( $element ) {
+function mm_afbeelding_ruimte_markeer_element( $element, $widgets = null ) {
 
-	if ( isset( $element['elType'], $element['widgetType'] ) && 'widget' === $element['elType'] && in_array( $element['widgetType'], mm_afbeelding_ruimte_widgets(), true ) ) {
+	if ( null === $widgets ) {
+		$widgets = mm_afbeelding_ruimte_widgets();
+	}
+
+	if ( isset( $element['elType'], $element['widgetType'] ) && 'widget' === $element['elType'] && in_array( $element['widgetType'], $widgets, true ) ) {
 		$settings = isset( $element['settings'] ) && is_array( $element['settings'] ) ? $element['settings'] : array();
 		$klassen  = isset( $settings['_css_classes'] ) && is_string( $settings['_css_classes'] ) ? trim( $settings['_css_classes'] ) : '';
 		if ( ! in_array( MM_AFBEELDING_RUIMTE_KLASSE, preg_split( '/\s+/', $klassen ), true ) ) {
@@ -208,7 +270,7 @@ function mm_afbeelding_ruimte_markeer_element( $element ) {
 	if ( ! empty( $element['elements'] ) && is_array( $element['elements'] ) ) {
 		foreach ( $element['elements'] as $i => $kind ) {
 			if ( is_array( $kind ) ) {
-				$element['elements'][ $i ] = mm_afbeelding_ruimte_markeer_element( $kind );
+				$element['elements'][ $i ] = mm_afbeelding_ruimte_markeer_element( $kind, $widgets );
 			}
 		}
 	}
@@ -221,6 +283,11 @@ add_filter( 'elementor/frontend/builder_content_data', 'mm_afbeelding_ruimte_mar
 
 /* -------------------------------------------------------------------------
  * De <img> aanpassen
+ *
+ * Het filter gaat ook af voor het sitelogo: Site_Logo van Elementor Pro erft
+ * van de afbeeldingswidget en roept in render() net als die
+ * Group_Control_Image_Size::print_attachment_image_html() aan, met de
+ * settings van de widget (en dus _css_classes).
  * ---------------------------------------------------------------------- */
 
 function mm_afbeelding_ruimte_img( $html, $settings = array(), $image_size_key = '', $image_key = '' ) {
