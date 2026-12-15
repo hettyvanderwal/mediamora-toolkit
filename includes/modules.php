@@ -273,6 +273,22 @@ function mm_toolkit_modules() {
 			'tabblad'         => 'snelheid',
 			'onderhoud'       => false,
 		),
+		// Standaard aan: er komen geen bestanden bij, dezelfde CSS komt alleen
+		// in de head in plaats van onderaan de pagina.
+		'template_css'      => array(
+			'naam'            => 'Elementor-templates: CSS vooraan',
+			'uitleg'          => 'Een Elementor-template dat via de shortcode [elementor-template id="…"] of de widget Template in een pagina of Theme Builder-template staat, krijgt zijn CSS van Elementor pas onderaan de pagina. Staat zo\'n template boven de vouw, zoals een USP-balk, dan wordt hij eerst zonder opmaak getekend en verspringt hij zodra de CSS binnen is (CLS, die PageSpeed vaak aan de webfonts toeschrijft). Deze module zet de CSS van die templates, en van templates één niveau dieper, vooraf in de head. Kijkt in de pagina of het Theme Builder-template van single of archive, en in de header en footer. Alleen gepubliceerde templates. Er komen geen bestanden bij: dezelfde CSS komt alleen eerder, ook als Elementor de CSS intern in de pagina zet. Doet niets zonder Elementor Pro. Bij aan- of uitzetten wordt de LiteSpeed-cache geleegd.',
+			'bestand'         => 'template-css.php',
+			'standaard'       => true,
+			'losse_mu'        => '',
+			'losse_plugin'    => '',
+			'merkteken'       => array(),
+			'scherm'          => '',
+			'vereist'         => '',
+			'thema_merkteken' => '',
+			'tabblad'         => 'snelheid',
+			'onderhoud'       => false,
+		),
 		'font_preload'      => array(
 			'naam'            => 'Lettertype voorladen',
 			'uitleg'          => 'Laadt het bestand van het tekstlettertype uit de Elementor-kit vooraf, in het gewicht en de stijl van de kit, zodat de alinea\'s niet opnieuw worden opgemaakt als het lettertype binnenkomt. Dat scheelt layout shift (CLS). Eén bestand, om niet te concurreren met de CSS en de hero-preload. Werkt met Google Fonts die Elementor lokaal heeft staan (het woff2-bestand van de latin-subset) en met Custom Fonts van Elementor Pro (woff2, anders woff, alleen uit de eigen uploadsmap); doet niets bij een systeemlettertype. Staat standaard uit, want een font-preload maakt de eerste weergave iets trager: alleen aanzetten als PageSpeed een layout shift door een webfont laat zien, en vóór en na meten.',

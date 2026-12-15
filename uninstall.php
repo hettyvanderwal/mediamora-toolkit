@@ -175,6 +175,17 @@ function mm_toolkit_uninstall_site( $los ) {
 		delete_option( $naam );
 	}
 
+	// Elementor-templates: CSS vooraan: geen losse versie, dus altijd opruimen.
+	delete_option( 'mm_toolkit_template_css_stand' );
+	delete_option( 'mm_template_css_versie' );
+	delete_option( 'mm_template_css_laatste' );
+	$namen = $wpdb->get_col(
+		"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_mm\\_template\\_css\\_%' OR option_name LIKE '\\_transient\\_timeout\\_mm\\_template\\_css\\_%'"
+	);
+	foreach ( (array) $namen as $naam ) {
+		delete_option( $naam );
+	}
+
 	// Formuliertest: de losse Formuliermonitor kent hem niet, dus altijd opruimen.
 	wp_unschedule_hook( 'mm_formuliertest_maandelijks' );
 	delete_option( 'mm_formuliertest_laatste' );

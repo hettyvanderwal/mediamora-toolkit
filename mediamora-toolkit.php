@@ -3,7 +3,7 @@
  * Plugin Name:       Mediamora Toolkit
  * Plugin URI:        https://github.com/hettyvanderwal/mediamora-toolkit
  * Description:       De vaste Mediamora-onderdelen in één plugin, per onderdeel aan en uit te zetten onder Instellingen > Mediamora Toolkit.
- * Version:           1.37.0
+ * Version:           1.38.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Update URI:        https://github.com/hettyvanderwal/mediamora-toolkit
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * updates telt alleen de kop, zie mm_toolkit_huidige_versie(); deze
  * constante is er voor de rest, zoals de mailheader van de Formuliermonitor.
  */
-const MM_TOOLKIT_VERSIE = '1.37.0';
+const MM_TOOLKIT_VERSIE = '1.38.0';
 const MM_TOOLKIT_REPO   = 'hettyvanderwal/mediamora-toolkit';
 const MM_TOOLKIT_SLUG   = 'mediamora-toolkit';
 const MM_TOOLKIT_OPTIE  = 'mm_toolkit_modules';
@@ -749,6 +749,9 @@ function mm_toolkit_scherm() {
 		if ( 'font_preload' === $sleutel && $s['laden'] && function_exists( 'mm_font_preload_status_regel' ) ) {
 			$tekst .= '<br><span style="color:#646970;">' . mm_font_preload_status_regel() . '</span>';
 		}
+		if ( 'template_css' === $sleutel && $s['laden'] && function_exists( 'mm_template_css_status_regel' ) ) {
+			$tekst .= '<br><span style="color:#646970;">' . mm_template_css_status_regel() . '</span>';
+		}
 		if ( 'instagram' === $sleutel && $s['laden'] && function_exists( 'mm_instagram_status_regel' ) ) {
 			$tekst .= '<br><span style="color:#646970;">' . mm_instagram_status_regel() . '</span>';
 		}
@@ -1060,6 +1063,38 @@ function mm_toolkit_email_afschermen_herstel() {
 	}
 	update_option( MM_TOOLKIT_EMAIL_AFSCHERMEN_OPTIE, $aan, true );
 	// Nog nooit aan geweest: dan staat er ook geen afgeschermde HTML in de cache.
+	if ( false === $stand && ! $aan ) {
+		return;
+	}
+	if ( defined( 'LSCWP_V' ) ) {
+		do_action( 'litespeed_purge_all' );
+	}
+}
+
+
+/* -------------------------------------------------------------------------
+ * Elementor-templates: CSS vooraan: LiteSpeed-cache legen
+ *
+ * De module verandert de head van de pagina, en die staat in de HTML die
+ * LiteSpeed cachet. Na aan- of uitzetten gaat daarom de hele LiteSpeed-cache
+ * leeg. Zelfherstel zoals bij Afbeeldingstitels verbergen, zodat ook de update
+ * naar 1.38.0, die de module meteen aanzet, de oude pagina's uit de cache
+ * haalt. De element cache van Elementor hoeft niet leeg: de HTML van de
+ * widgets blijft gelijk.
+ * ---------------------------------------------------------------------- */
+
+const MM_TOOLKIT_TEMPLATE_CSS_OPTIE = 'mm_toolkit_template_css_stand';
+
+add_action( 'init', 'mm_toolkit_template_css_herstel', 20 );
+
+function mm_toolkit_template_css_herstel() {
+	$aan   = mm_toolkit_status()['template_css']['laden'] ? 1 : 0;
+	$stand = get_option( MM_TOOLKIT_TEMPLATE_CSS_OPTIE, false );
+	if ( false !== $stand && (int) $stand === $aan ) {
+		return;
+	}
+	update_option( MM_TOOLKIT_TEMPLATE_CSS_OPTIE, $aan, true );
+	// Nog nooit aan geweest: dan staat er ook geen aangepaste head in de cache.
 	if ( false === $stand && ! $aan ) {
 		return;
 	}
