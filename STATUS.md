@@ -8,13 +8,13 @@ Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. La
 
 ## Volgende stap
 
-1. Hetty kiest welk punt uit Gepland als eerste opgepakt wordt.
-2. Daarvoor een branch `dev-<versie>` vanaf `main` en een pull request; STATUS.md bijwerken in dezelfde PR.
+1. Niets ingepland; het volgende punt start wanneer Hetty er een opdracht voor geeft.
 
 ## Gepland
 
 - Module die iPhone-foto's met een Display P3-profiel bij het uploaden omrekent naar sRGB.
-- Derde beveiligingsreview met Codex.
+- Tijdelijke accounts: standaardtermijn van 30 dagen, per account nog aan te passen. Kleine uitbreiding van de bestaande module, die nu alleen een verloopdatum per account kent.
+- Derde beveiligingsreview met Codex. Nog niet gepland, geen datum.
 
 ## Besluiten
 
@@ -32,8 +32,6 @@ Deze staan niet opnieuw ter discussie.
 
 ## Open vragen voor Hetty
 
-- Tijdelijke accounts: de module bestaat al (verloopdatum per account, dagelijkse opruiming met overdracht van de content), maar heeft geen vaste standaardtermijn; de datum stel je per account in. Daarom staat het punt niet meer onder Gepland. Is een standaardtermijn, bijvoorbeeld 30 dagen, nog gewenst?
-- Derde beveiligingsreview met Codex: wanneer, en over welke versie of welke onderdelen?
-- Welk punt uit Gepland gaat eerst?
+Geen.
 
-Laatst bijgewerkt: 15 december 2026, Claude Code
+Laatst bijgewerkt: 15 december 2026, Claude Code (antwoorden van Hetty verwerkt)
