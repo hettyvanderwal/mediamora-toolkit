@@ -4,14 +4,13 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Branch `dev-1.38.0` met een pull request naar `main`: nieuwe module Elementor-templates: CSS vooraan (`template_css`, tabblad Snelheid, standaard aan). Zet de CSS van templates die via `[elementor-template id="N"]` of de widget Template in pagina, single/archive-template, header of footer staan in de head in plaats van onderaan de body. Nog niet gemerged, geen release, niet op een echte site getest. Laatste release: v1.37.0 (15 december 2026), ook nog niet op een echte site getest.
+Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.38.0 (15 december 2026), met de nieuwe module Elementor-templates: CSS vooraan (`template_css`, standaard aan). v1.37.0 en v1.38.0 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. Na groene checks: PR van `dev-1.38.0` mergen en v1.38.0 uitbrengen (tag, release, bijlage `mediamora-toolkit.zip`).
-2. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
-3. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
-4. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
+1. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
+2. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
+3. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
 
 ## Gepland
 
@@ -37,4 +36,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 15 december 2026, Claude Code (dev-1.38.0, PR geopend)
+Laatst bijgewerkt: 15 december 2026, Claude Code (release v1.38.0)
