@@ -110,5 +110,74 @@ controleer( 'pad ander domein', mm_font_preload_pad( 'https://fonts.gstatic.com/
 controleer( 'pad buiten de map', mm_font_preload_pad( $basis . '../css/a.woff2', $uploads ), '' );
 controleer( 'pad submap', mm_font_preload_pad( $basis . 'sub/a.woff2', $uploads ), '' );
 
+// Custom Fonts van Elementor Pro: varianten uit elementor_font_files.
+$media  = 'https://voorbeeld.nl/wp-content/uploads/2026/12/';
+$bestand = function ( $naam ) use ( $media ) {
+	return array( 'id' => 1, 'url' => $media . $naam );
+};
+$poppins = array(
+	array( 'font_weight' => '400', 'font_style' => 'normal', 'woff2' => $bestand( 'poppins-400.woff2' ), 'woff' => $bestand( 'poppins-400.woff' ), 'ttf' => $bestand( 'poppins-400.ttf' ) ),
+	array( 'font_weight' => '600', 'font_style' => 'italic', 'woff2' => $bestand( 'poppins-600-cursief.woff2' ) ),
+	array( 'font_weight' => '600', 'font_style' => 'normal', 'woff' => $bestand( 'poppins-600.woff' ), 'woff2' => $bestand( 'poppins-600.woff2' ) ),
+	array( 'font_weight' => 'bold', 'font_style' => 'normal', 'woff' => $bestand( 'poppins-700.woff' ) ),
+	array( 'font_weight' => 'normal', 'font_style' => 'oblique', 'woff2' => $bestand( 'poppins-400-oblique.woff2' ) ),
+);
+controleer( 'custom: gewicht 600 recht', mm_font_preload_kies_variant( $poppins, 600, 'normal', $uploads ), $media . 'poppins-600.woff2' );
+controleer( 'custom: gewicht 600 cursief', mm_font_preload_kies_variant( $poppins, 600, 'italic', $uploads ), $media . 'poppins-600-cursief.woff2' );
+controleer( 'custom: 400 pakt woff2, niet woff of ttf', mm_font_preload_kies_variant( $poppins, 400, 'normal', $uploads ), $media . 'poppins-400.woff2' );
+controleer( 'custom: bold is 700, alleen woff', mm_font_preload_kies_variant( $poppins, 700, 'normal', $uploads ), $media . 'poppins-700.woff' );
+controleer( 'custom: oblique telt als cursief, normal als 400', mm_font_preload_kies_variant( $poppins, 400, 'italic', $uploads ), $media . 'poppins-400-oblique.woff2' );
+controleer( 'custom: geen passend gewicht', mm_font_preload_kies_variant( $poppins, 300, 'normal', $uploads ), '' );
+controleer( 'custom: geen passende stijl', mm_font_preload_kies_variant( $poppins, 700, 'italic', $uploads ), '' );
+controleer( 'custom: alleen ttf', mm_font_preload_kies_variant( array( array( 'font_weight' => '400', 'font_style' => 'normal', 'ttf' => $bestand( 'a.ttf' ) ) ), 400, 'normal', $uploads ), '' );
+controleer( 'custom: geen array', mm_font_preload_kies_variant( '', 400, 'normal', $uploads ), '' );
+
+// woff2 in een latere passende variant gaat vóór woff in een eerdere.
+$dubbel = array(
+	array( 'font_weight' => '400', 'font_style' => 'normal', 'woff' => $bestand( 'eerst.woff' ) ),
+	array( 'font_weight' => '400', 'font_style' => 'normal', 'woff2' => $bestand( 'later.woff2' ) ),
+);
+controleer( 'custom: woff2 vóór woff over varianten heen', mm_font_preload_kies_variant( $dubbel, 400, 'normal', $uploads ), $media . 'later.woff2' );
+
+// Bestaat het woff2-bestand niet op schijf, dan woff.
+$bestaat = function ( $pad ) {
+	return '.woff' === substr( $pad, -5 );
+};
+controleer( 'custom: woff2 niet op schijf, dan woff', mm_font_preload_kies_variant( $poppins, 400, 'normal', $uploads, $bestaat ), $media . 'poppins-400.woff' );
+controleer( 'custom: niets op schijf', mm_font_preload_kies_variant( $poppins, 600, 'italic', $uploads, $bestaat ), '' );
+
+// Variabel lettertype: het bereik telt, niet font_weight.
+$mulish = array(
+	array( 'font_type' => 'variable', 'font_weight' => 'normal', 'font_style' => 'normal', 'variable_weight' => 'yes', 'variable_weight_min' => '200', 'variable_weight_max' => '900', 'woff2' => $bestand( 'mulish-var.woff2' ) ),
+	array( 'font_type' => 'variable', 'font_style' => 'italic', 'variable_weight' => 'yes', 'variable_weight_min' => '200', 'variable_weight_max' => '900', 'woff2' => $bestand( 'mulish-var-cursief.woff2' ) ),
+);
+controleer( 'variabel: 400 binnen 200-900', mm_font_preload_kies_variant( $mulish, 400, 'normal', $uploads ), $media . 'mulish-var.woff2' );
+controleer( 'variabel: 600 cursief', mm_font_preload_kies_variant( $mulish, 600, 'italic', $uploads ), $media . 'mulish-var-cursief.woff2' );
+controleer( 'variabel: 100 buiten het bereik', mm_font_preload_kies_variant( $mulish, 100, 'normal', $uploads ), '' );
+controleer( 'variabel: 900 op de grens', mm_font_preload_kies_variant( $mulish, 900, 'normal', $uploads ), $media . 'mulish-var.woff2' );
+$zonder_as = array( array( 'font_type' => 'variable', 'font_style' => 'normal', 'variable_weight_min' => '300', 'variable_weight_max' => '400', 'woff2' => $bestand( 'x-var.woff2' ) ) );
+controleer( 'variabel zonder gewichtsas dekt alles', mm_font_preload_kies_variant( $zonder_as, 800, 'normal', $uploads ), $media . 'x-var.woff2' );
+
+// Pad van een Custom Font.
+controleer( 'custom-pad in de mediamap', mm_font_preload_custom_pad( $media . 'poppins-600.woff2', $uploads ), '/srv/www/wp-content/uploads/2026/12/poppins-600.woff2' );
+controleer( 'custom-pad http en query', mm_font_preload_custom_pad( str_replace( 'https:', 'http:', $media ) . 'a.woff?ver=2', $uploads ), '/srv/www/wp-content/uploads/2026/12/a.woff' );
+controleer( 'custom-pad buiten uploads', mm_font_preload_custom_pad( 'https://voorbeeld.nl/wp-content/themes/x/a.woff2', $uploads ), '' );
+controleer( 'custom-pad ander domein', mm_font_preload_custom_pad( 'https://cdn.elders.nl/wp-content/uploads/a.woff2', $uploads ), '' );
+controleer( 'custom-pad met ..', mm_font_preload_custom_pad( $media . '../../../wp-config.woff2', $uploads ), '' );
+controleer( 'custom-pad gecodeerde ..', mm_font_preload_custom_pad( $media . '%2e%2e/a.woff2', $uploads ), '' );
+controleer( 'custom-pad verborgen map', mm_font_preload_custom_pad( $media . '.git/a.woff2', $uploads ), '' );
+controleer( 'custom-pad lege map', mm_font_preload_custom_pad( $media . '/a.woff2', $uploads ), '' );
+controleer( 'custom-pad geen lettertype', mm_font_preload_custom_pad( $media . 'a.php', $uploads ), '' );
+controleer( 'custom-pad dubbele extensie', mm_font_preload_custom_pad( $media . 'a.woff2.php', $uploads ), '' );
+controleer( 'custom-pad regeleinde', mm_font_preload_custom_pad( $media . "a.woff2\n", $uploads ), '' );
+controleer( 'custom: variant buiten uploads telt niet', mm_font_preload_kies_variant( array( array( 'font_weight' => '400', 'font_style' => 'normal', 'woff2' => array( 'url' => 'https://elders.nl/a.woff2' ), 'woff' => $bestand( 'b.woff' ) ) ), 400, 'normal', $uploads ), $media . 'b.woff' );
+controleer( 'custom: woff2-sleutel met woff-bestand telt niet als woff2', mm_font_preload_kies_variant( array( array( 'font_weight' => '400', 'font_style' => 'normal', 'woff2' => $bestand( 'c.woff' ) ) ), 400, 'normal', $uploads ), '' );
+
+// Pad en type in de head.
+controleer( 'bestand-pad google', mm_font_preload_bestand_pad( $basis . 'a.woff2', $uploads ), '/srv/www/wp-content/uploads/elementor/google-fonts/fonts/a.woff2' );
+controleer( 'bestand-pad custom', mm_font_preload_bestand_pad( $media . 'a.woff', $uploads ), '/srv/www/wp-content/uploads/2026/12/a.woff' );
+controleer( 'mime woff2', mm_font_preload_mime( $media . 'a.woff2?ver=1' ), 'font/woff2' );
+controleer( 'mime woff', mm_font_preload_mime( $media . 'a.woff' ), 'font/woff' );
+
 echo $fouten ? "$fouten van $aantal gevallen fout\n" : "Alle $aantal gevallen goed\n";
 exit( $fouten ? 1 : 0 );

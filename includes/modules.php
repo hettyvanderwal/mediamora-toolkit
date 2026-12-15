@@ -261,7 +261,7 @@ function mm_toolkit_modules() {
 		),
 		'afbeelding_ruimte' => array(
 			'naam'            => 'Afbeeldingen: ruimte en voorrang',
-			'uitleg'          => 'Geeft afbeeldingen van Elementor met een eigen uitsnede (uploads/elementor/thumbs) de echte width en height, zodat de pagina niet verspringt als EWWW de bovenste afbeeldingen niet lazyloadt. Afbeeldingswidgets in de bovenste sectie van de pagina of het Theme Builder-template laden direct (loading="eager" en skip-lazy), want daar staat vaak de LCP. Header, footer, popups en loop-items blijven zoals ze zijn. Zet geen fetchpriority, dat doet Hero-preload. Na aanzetten de cache van Elementor en LiteSpeed legen.',
+			'uitleg'          => 'Geeft afbeeldingen van Elementor met een eigen uitsnede (uploads/elementor/thumbs) de echte width en height, zodat de pagina niet verspringt als EWWW de bovenste afbeeldingen niet lazyloadt. Afbeeldingswidgets in de bovenste sectie van de pagina of het Theme Builder-template laden direct (loading="eager" en skip-lazy), want daar staat vaak de LCP. In de header laadt alleen het sitelogo direct, zodat het niet de placeholder overneemt van een identieke kopie in footer of popup die EWWW wel lazyloadt; de rest van de header, footer, popups en loop-items blijven zoals ze zijn. Zet geen fetchpriority, dat doet Hero-preload. Na aanzetten de cache van Elementor en LiteSpeed legen.',
 			'bestand'         => 'afbeelding-ruimte.php',
 			'standaard'       => true,
 			'losse_mu'        => '',
@@ -275,7 +275,7 @@ function mm_toolkit_modules() {
 		),
 		'font_preload'      => array(
 			'naam'            => 'Lettertype voorladen',
-			'uitleg'          => 'Laadt het woff2-bestand van het tekstlettertype uit de Elementor-kit vooraf (alleen de latin-subset, in het gewicht en de stijl van de kit), zodat de alinea\'s op mobiel niet opnieuw worden opgemaakt als het lettertype binnenkomt. Dat scheelt layout shift (CLS). Eén bestand, om niet te concurreren met de CSS en de hero-preload. Alleen voor Google Fonts die Elementor lokaal heeft staan; doet niets bij een systeem- of eigen lettertype. Staat standaard uit, want een font-preload maakt de eerste weergave iets trager: alleen aanzetten als mobiele PageSpeed een layout shift door een webfont uit uploads/elementor/google-fonts/ laat zien, en vóór en na meten.',
+			'uitleg'          => 'Laadt het bestand van het tekstlettertype uit de Elementor-kit vooraf, in het gewicht en de stijl van de kit, zodat de alinea\'s niet opnieuw worden opgemaakt als het lettertype binnenkomt. Dat scheelt layout shift (CLS). Eén bestand, om niet te concurreren met de CSS en de hero-preload. Werkt met Google Fonts die Elementor lokaal heeft staan (het woff2-bestand van de latin-subset) en met Custom Fonts van Elementor Pro (woff2, anders woff, alleen uit de eigen uploadsmap); doet niets bij een systeemlettertype. Staat standaard uit, want een font-preload maakt de eerste weergave iets trager: alleen aanzetten als PageSpeed een layout shift door een webfont laat zien, en vóór en na meten.',
 			'bestand'         => 'font-preload.php',
 			'standaard'       => false,
 			'losse_mu'        => '',
