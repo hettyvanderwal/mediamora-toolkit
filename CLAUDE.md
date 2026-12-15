@@ -24,3 +24,10 @@ vendor/bin/phpstan analyse --memory-limit=1G
 De updater gebruikt de zipball van GitHub en de bijlage `mediamora-toolkit.zip` wordt met `git archive` gemaakt. Wat niet in de zip hoort (tests, `.github`, Composer, PHPCS, PHPStan, dit bestand) staat als `export-ignore` in `.gitattributes`. Een nieuw ontwikkelbestand daar ook bijzetten; de check Inhoud releasezip vangt het anders op.
 
 Ontwikkeltools alleen in `require-dev`. De plugin zelf heeft geen Composer nodig.
+
+## Werkafspraak STATUS.md
+
+- Lees STATUS.md aan het begin van elke sessie, voordat je iets wijzigt.
+- Werk hem bij aan het eind van de sessie en neem hem mee in dezelfde PR als het werk.
+- Houd hem kort: alleen wat nu speelt. Afgerond werk gaat eruit, dat staat in de releases.
+- De repo is openbaar: nooit klantnamen, domeinen van klanten, inloggegevens of andere gevoelige info in STATUS.md.
