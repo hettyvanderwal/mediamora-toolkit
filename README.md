@@ -427,7 +427,7 @@ De check weigert een inzending als `$_POST['referrer']` ontbreekt of leeg is (al
   Als waarde staan de formuliernaam, het formulier-ID en de meegestuurde `referer_title` erin, geen veldwaardes.
 - Acquisitie die iemand met de hand in een echte browser invult, heeft wel een referrer. Die vangt deze check niet; daar zijn de andere checks voor.
 
-Aanleiding: een telling op 4 sites (25 november 2026) gaf 240 inzendingen, waarvan 28 met een lege `referer`. Die 28 waren allemaal botspam (de prijs-bot RobertPhirl/RobertAgimi/Robertanowl, AndrewCer/Andrewneent, gokspam en onzintekst). Ze kwamen door alle inhoudelijke checks en door de honeypot van Elementor heen. De andere 212, waaronder ruim 180 echte aanmeldingen op hyhb.nl en alle tests, hadden een gevulde `referer`.
+Aanleiding: een telling op 4 sites (25 november 2026) gaf 240 inzendingen, waarvan 28 met een lege `referer`. Die 28 waren allemaal botspam (de prijs-bot RobertPhirl/RobertAgimi/Robertanowl, AndrewCer/Andrewneent, gokspam en onzintekst). Ze kwamen door alle inhoudelijke checks en door de honeypot van Elementor heen. De andere 212, waaronder ruim 180 echte aanmeldingen op één site en alle tests, hadden een gevulde `referer`.
 
 Schakelaar: "Referrer controleren" onder Modus (`check_referrer`, standaard aan). Per site uit te zetten op het instellingenscherm. Bij een upgrade blijven de bestaande instellingen staan en komt deze er aan bij. Zet hem uit als een site formulieren op een andere manier laat versturen, bijvoorbeeld met eigen JavaScript dat de inzending zelf opbouwt.
 

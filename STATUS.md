@@ -37,4 +37,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 16 december 2026, Claude Code (release v1.39.0)
+Laatst bijgewerkt: 16 december 2026, Claude Code (release v1.39.0, klantdomein uit de README)
