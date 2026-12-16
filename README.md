@@ -431,6 +431,17 @@ Aanleiding: een telling op 4 sites (25 november 2026) gaf 240 inzendingen, waarv
 
 Schakelaar: "Referrer controleren" onder Modus (`check_referrer`, standaard aan). Per site uit te zetten op het instellingenscherm. Bij een upgrade blijven de bestaande instellingen staan en komt deze er aan bij. Zet hem uit als een site formulieren op een andere manier laat versturen, bijvoorbeeld met eigen JavaScript dat de inzending zelf opbouwt.
 
+## Anti-spam: eigen domeinnaam
+
+De check "Eigen domeinnaam in bericht" (`reject_own_domain_mention`, standaard aan) weigert een tekstveld dat de domeinnaam van de site zelf noemt, met reden `noemt eigen domeinnaam`. Outreach-sjablonen vullen de domeinnaam als variabele in; een echte bezoeker typt de naam van de site niet aan die site zelf. De host komt uit `home_url()`, zonder `www.`.
+
+Twee controles in `mediamora_mentions_own_domain()`:
+
+1. De letterlijke domeinnaam, hoofdletters maken niet uit: `voorbeeld.nl`.
+2. Sinds 1.39.0 de geschreven variant uit sjablonen als "Hi {Domein} {Extensie} team": `Hi Voorbeeld Nl team,`, `I just visited Voorbeeld Nl.`, `HI VOORBEELD NL TEAM`. De host wordt bij de eerste punt gesplitst in naam en extensie (`voorbeeld` + `nl`, `voorbeeld` + `co.uk`). De naam mag in elke schrijfwijze, niet direct na een letter of cijfer; een koppelteken in de naam mag ook als spaties (`Mijn-praktijk Nl` en `Mijn Praktijk Nl`). Daarna alleen spaties of tabs, en dan elk deel van de extensie, gescheiden door spaties, met een hoofdletter en verder klein (`Nl`, `Com`, `Co Uk`) of helemaal in hoofdletters (`NL`, `COM`). Direct na de extensie geen letter of cijfer; een punt of komma mag. Bij een host zonder punt of een IP-adres is er geen tweede controle.
+
+Een extensie in kleine letters wordt bewust nooit geweigerd: "nl." staat ook voor "namelijk", en extensies als nu, de en be zijn gewone woorden. `Ik wil bij Zonnekracht nu graag boeken` en `Ik heb een vraag over voorbeeld nl` gaan dus door.
+
 ## Anti-spam: tijden in de log
 
 `log.txt`, `near-miss.txt` en `debug.txt` krijgen vanaf 1.28.0 de tijd in de tijdzone van de site, met de afwijking van UTC erachter: `2026-11-20 17:43:42 +01:00 | …`. Regels van daarvoor staan in UTC zonder tijdzone en worden ook zo gelezen. In de rapportmail en de vangnet-mail staan alle regels in de tijdzone van de site, ook de oude. Het mailvenster en de bewaartermijn rekenen met de echte tijd van elke regel, dus bij de overstap wordt niets dubbel gemaild of overgeslagen.
@@ -695,6 +706,11 @@ Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit e
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts.
 
 ## Wijzigingen
+
+### 1.39.0
+
+- Anti-spam: de check op de eigen domeinnaam vangt ook de geschreven variant uit sjablonen als "Hi {Domein} {Extensie} team", zoals `Hi Voorbeeld Nl team,` of `I just visited Voorbeeld Co Uk.`. De extensie moet met een hoofdletter beginnen of helemaal in hoofdletters staan; in kleine letters gaat hij altijd door, omdat "nl." ook "namelijk" is en nu, de en be gewone woorden zijn. De letterlijke controle, de reden in de log, de schakelaar en het label zijn ongewijzigd. Zie "Anti-spam: eigen domeinnaam".
+- Testgevallen in `tests/anti-spam-eigen-domein.php`.
 
 ### 1.38.0
 
@@ -1005,7 +1021,7 @@ Fixes uit de tweede codereview.
 
 ## Release maken
 
-Eerst de testgevallen draaien (`php tests/anti-spam-links.php`, `php tests/anti-spam-rapport.php`, `php tests/anti-spam-uitzonderingen.php`, `php tests/anti-spam-naamvelden.php`, `php tests/anti-spam-postcode.php`, `php tests/anti-spam-referrer.php`, `php tests/tijdelijke-accounts.php`, `php tests/tijdelijke-accounts-toolkit.php`, `php tests/afbeeldingstitels.php`, `php tests/afbeeldingstitels-toolkit.php`, `php tests/schema-persoon.php`, `php tests/ai-bots-bezoek.php`, `php tests/ai-bots-controle.php`, `php tests/font-preload.php`, `php tests/font-preload-toolkit.php` `php tests/einddatum.php`, `php tests/email-afschermen.php`, `php tests/nieuwsbrief-vinkje.php` en `php tests/formuliermonitor-hersteld.php`) en `php -l` op alle bestanden.
+Eerst de testgevallen draaien (`php tests/anti-spam-links.php`, `php tests/anti-spam-rapport.php`, `php tests/anti-spam-uitzonderingen.php`, `php tests/anti-spam-naamvelden.php`, `php tests/anti-spam-postcode.php`, `php tests/anti-spam-referrer.php`, `php tests/anti-spam-eigen-domein.php`, `php tests/tijdelijke-accounts.php`, `php tests/tijdelijke-accounts-toolkit.php`, `php tests/afbeeldingstitels.php`, `php tests/afbeeldingstitels-toolkit.php`, `php tests/schema-persoon.php`, `php tests/ai-bots-bezoek.php`, `php tests/ai-bots-controle.php`, `php tests/font-preload.php`, `php tests/font-preload-toolkit.php` `php tests/einddatum.php`, `php tests/email-afschermen.php`, `php tests/nieuwsbrief-vinkje.php` en `php tests/formuliermonitor-hersteld.php`) en `php -l` op alle bestanden.
 
 1. Versie ophogen op twee plekken in `mediamora-toolkit.php`: `Version:` in de kop en `MM_TOOLKIT_VERSIE`. Of een update wordt aangeboden hangt alleen af van `Version:` in de kop; de constante wordt gelijk gehouden voor de rest, zoals de mailheader van de Formuliermonitor.
 2. Bestanden uploaden naar de repo.

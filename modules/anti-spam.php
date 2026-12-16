@@ -1128,6 +1128,23 @@ function mediamora_contains_shortened_url( $value ) {
  * contactformulier van een site invult heeft geen reden om de naam van
  * die site aan zichzelf te typen.
  *
+ * Twee controles. Eerst de letterlijke domeinnaam (voorbeeld.nl), daarna de
+ * geschreven variant uit sjablonen als "Hi {Domein} {Extensie} team", die de
+ * domeinnaam als losse woorden invullen: "Hi Voorbeeld Nl team" of "I just
+ * visited Voorbeeld Co Uk.". Die tweede controle vraagt:
+ * - de naam, hoofdletters maken niet uit, niet direct na een letter of cijfer;
+ *   een koppelteken in de naam (mijn-praktijk) mag ook als spaties;
+ * - daarna alleen spaties of tabs;
+ * - daarna elk deel van de extensie, gescheiden door spaties, met een
+ *   hoofdletter en verder klein (Nl, Com, Co Uk) of helemaal in hoofdletters
+ *   (NL, COM), en niet direct gevolgd door een letter of cijfer.
+ *
+ * Een extensie in kleine letters wordt bewust nooit geweigerd. "nl." staat
+ * ook voor "namelijk", en extensies als nu, de en be zijn gewone woorden
+ * ("Ik wil bij Zonnekracht nu graag boeken"). Een echte bezoeker die de
+ * naam van de site in een zin noemt zou anders geweigerd worden; het
+ * sjabloon schrijft de extensie juist met een hoofdletter.
+ *
  * @param string $value
  * @return bool
  */
@@ -1141,7 +1158,71 @@ function mediamora_mentions_own_domain( $value ) {
 
 	$host = preg_replace( '/^www\./i', '', $host );
 
-	return false !== stripos( $value, $host );
+	if ( false !== stripos( $value, $host ) ) {
+		return true;
+	}
+
+	$patroon = mediamora_own_domain_written_pattern( $host );
+
+	return '' !== $patroon && 1 === preg_match( $patroon, (string) $value );
+}
+
+/**
+ * Bouwt het patroon voor de geschreven variant van de domeinnaam, zie
+ * mediamora_mentions_own_domain(). De host wordt bij de eerste punt
+ * gesplitst in naam en extensie: voorbeeld + nl, voorbeeld + co.uk.
+ *
+ * @param string $host Host zonder www.
+ * @return string Leeg als de host geen naam en extensie heeft, of een IP-adres is.
+ */
+function mediamora_own_domain_written_pattern( $host ) {
+
+	$host = rtrim( (string) $host, '.' );
+
+	if ( false !== filter_var( $host, FILTER_VALIDATE_IP ) ) {
+		return '';
+	}
+
+	$punt = strpos( $host, '.' );
+
+	if ( false === $punt ) {
+		return '';
+	}
+
+	$naam     = substr( $host, 0, $punt );
+	$extensie = strtolower( substr( $host, $punt + 1 ) );
+
+	if ( '' === $naam || '' === $extensie ) {
+		return '';
+	}
+
+	// Naam: elk deel tussen koppeltekens los, met een koppelteken of spaties ertussen.
+	$naamdelen = array();
+	foreach ( explode( '-', $naam ) as $deel ) {
+		if ( '' !== $deel ) {
+			$naamdelen[] = preg_quote( $deel, '/' );
+		}
+	}
+
+	if ( ! $naamdelen ) {
+		return '';
+	}
+
+	// Extensie: elk deel als Nl of NL, nooit als nl.
+	$extensiedelen = array();
+	foreach ( explode( '.', $extensie ) as $deel ) {
+		if ( '' === $deel ) {
+			return '';
+		}
+		$varianten = array();
+		foreach ( array_unique( array( ucfirst( $deel ), strtoupper( $deel ) ) ) as $variant ) {
+			$varianten[] = preg_quote( $variant, '/' );
+		}
+		$extensiedelen[] = '(?:' . implode( '|', $varianten ) . ')';
+	}
+
+	return '/(?<![\p{L}\p{N}])(?i:' . implode( '(?:-|[ \t]+)', $naamdelen ) . ')[ \t]+'
+		. implode( '[ \t]+', $extensiedelen ) . '(?![\p{L}\p{N}])/u';
 }
 
 /**
