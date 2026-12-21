@@ -707,6 +707,12 @@ De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worde
 
 ## Wijzigingen
 
+### 1.39.1
+
+- Anti-spam: een logregel uit de seconde van het verzenden van de rapportmail of de vangnet-mail kon blijven liggen. Sinds 1.21.0 gaat zo'n regel naar de volgende mail, maar daar werd geen event voor ingepland. Na een rustige periode werd het event op dezelfde seconde als de regel ingepland; draaide WP-cron in die seconde, dan viel de regel die de mail startte buiten het venster en kwam het tijdstip van de vorige mail toch op die seconde. De regel kwam dan pas mee bij de volgende weigering, of nooit als de bewaartermijn hem eerder opruimde.
+- Anti-spam: is de periode om, dan wordt de mail nu over een minuut ingepland in plaats van meteen. Slaat een run een regel uit de verzendseconde over, dan plant hij na het bijwerken van het tijdstip zelf de volgende mail in op het eind van de periode, ook als er verder niets te mailen was. Bij de rapportmail alleen als die aan staat. Het venster en het gedrag bij een mislukte mail zijn ongewijzigd.
+- Testgevallen in `tests/anti-spam-rapport.php` voor rapport en vangnet: inplannen over een minuut, een regel loggen en in dezelfde seconde verzenden, en rapportmail uit plant niets in.
+
 ### 1.39.0
 
 - Anti-spam: de check op de eigen domeinnaam vangt ook de geschreven variant uit sjablonen als "Hi {Domein} {Extensie} team", zoals `Hi Voorbeeld Nl team,` of `I just visited Voorbeeld Co Uk.`. De extensie moet met een hoofdletter beginnen of helemaal in hoofdletters staan; in kleine letters gaat hij altijd door, omdat "nl." ook "namelijk" is en nu, de en be gewone woorden zijn. De letterlijke controle, de reden in de log, de schakelaar en het label zijn ongewijzigd. Zie "Anti-spam: eigen domeinnaam".

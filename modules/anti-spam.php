@@ -2036,10 +2036,16 @@ add_action( 'mediamora_antispam_nearmiss_alert', 'mediamora_antispam_maybe_send_
 
 /**
  * Plant een eenmalig cron-event in voor een van de mails, als er nog geen
- * klaarstaat. Is de periode sinds de vorige mail om, dan meteen; anders op
- * het eind van die periode. Zo wordt een logregel van vlak na een mail ook
- * gemaild als er daarna niets meer bij komt, en niet pas bij de volgende
- * weigering (of nooit, als de bewaartermijn hem eerder opruimt).
+ * klaarstaat. Is de periode sinds de vorige mail om, dan over een minuut;
+ * anders op het eind van die periode. Zo wordt een logregel van vlak na een
+ * mail ook gemaild als er daarna niets meer bij komt, en niet pas bij de
+ * volgende weigering (of nooit, als de bewaartermijn hem eerder opruimt).
+ *
+ * Niet op time() zelf: draait WP-cron dan in dezelfde seconde, dan valt de
+ * regel die het event inplant buiten het venster (dat loopt tot de seconde
+ * van het verzenden, zie mediamora_antispam_mail_window_start()), terwijl
+ * het tijdstip van de vorige mail wel op die seconde komt. Een minuut later
+ * staat de regel altijd vóór $nu van die run.
  *
  * @param string $hook
  * @param string $last_option Optie met het tijdstip van de vorige run.
@@ -2053,7 +2059,7 @@ function mediamora_antispam_plan_mail( $hook, $last_option, $interval ) {
 
 	$eind_periode = (int) get_option( $last_option, 0 ) + $interval;
 
-	wp_schedule_single_event( max( time(), $eind_periode ), $hook );
+	wp_schedule_single_event( max( time() + MINUTE_IN_SECONDS, $eind_periode ), $hook );
 }
 
 /**
@@ -2351,7 +2357,9 @@ function mediamora_antispam_line_for_mail( $line ) {
  * dus een regel uit de seconde van het verzenden kan net voor of net na
  * het inlezen geschreven zijn. Zo'n regel komt altijd in de volgende mail
  * en nooit in deze. Met >= aan het begin en < aan het eind valt elke
- * regel in precies één venster: niets dubbel, niets kwijt.
+ * regel in precies één venster: niets dubbel, niets kwijt. Omdat zo'n regel
+ * zelf al geschreven is, plant de verzendfunctie de volgende mail dan zelf
+ * in (sinds 1.39.1); anders kwam hij pas mee bij de volgende weigering.
  *
  * @param int $last_run Tijdstip van de vorige run, 0 als die er nog niet was.
  * @param int $nu
@@ -2401,6 +2409,7 @@ function mediamora_antispam_maybe_send_report() {
 
 	$recent_for_email   = array();
 	$kept_for_retention = array();
+	$voor_volgende      = false; // Een regel uit de verzendseconde (of later), die pas in de volgende mail komt.
 
 	foreach ( $lines as $line ) {
 
@@ -2417,6 +2426,10 @@ function mediamora_antispam_maybe_send_report() {
 		if ( $timestamp >= $cutoff_email && $timestamp < $nu ) {
 			$recent_for_email[] = $line;
 		}
+
+		if ( $timestamp >= $nu ) {
+			$voor_volgende = true;
+		}
 	}
 
 	// Logbestand opschonen op bewaartermijn (geen persoonsgegevens onbeperkt bewaren).
@@ -2432,6 +2445,13 @@ function mediamora_antispam_maybe_send_report() {
 	// in het log staat, hoeft later niet alsnog gemaild te worden.
 	if ( ! $s['report_enabled'] || empty( $recent_for_email ) ) {
 		update_option( 'mediamora_antispam_last_report', $nu, false );
+		// Het tijdstip staat nu op $nu, dus een regel uit deze seconde valt
+		// buiten dit venster en hoort in de volgende mail. Die plannen we
+		// hier zelf in: de regel die hem anders zou inplannen, is al
+		// geschreven. Met de rapportmail uit komt er geen volgende mail.
+		if ( $s['report_enabled'] && $voor_volgende ) {
+			mediamora_antispam_plan_mail( 'mediamora_antispam_report', 'mediamora_antispam_last_report', $s['email_interval'] );
+		}
 		return;
 	}
 
@@ -2457,6 +2477,10 @@ function mediamora_antispam_maybe_send_report() {
 	// poging opnieuw mee, in plaats van stil te verdwijnen.
 	if ( $verstuurd ) {
 		update_option( 'mediamora_antispam_last_report', $nu, false );
+		// Zie hierboven: een regel uit de verzendseconde krijgt een eigen event.
+		if ( $voor_volgende ) {
+			mediamora_antispam_plan_mail( 'mediamora_antispam_report', 'mediamora_antispam_last_report', $s['email_interval'] );
+		}
 	} else {
 		mediamora_antispam_plan_retry( 'mediamora_antispam_report', $nu, $s['email_interval'] );
 	}
@@ -2499,8 +2523,9 @@ function mediamora_antispam_maybe_send_nearmiss_alert() {
 	$cutoff_email     = mediamora_antispam_mail_window_start( $last_run, $nu, $s['nearmiss_email_interval'], $s['log_max_age'] );
 	$cutoff_retention = $nu - $s['log_max_age'];
 
-	$recent = array();
-	$kept   = array();
+	$recent        = array();
+	$kept          = array();
+	$voor_volgende = false; // Zie de rapportmail.
 
 	foreach ( $lines as $line ) {
 		$timestamp = mediamora_antispam_parse_line_timestamp( $line );
@@ -2513,6 +2538,9 @@ function mediamora_antispam_maybe_send_nearmiss_alert() {
 		if ( $timestamp >= $cutoff_email && $timestamp < $nu ) {
 			$recent[] = $line;
 		}
+		if ( $timestamp >= $nu ) {
+			$voor_volgende = true;
+		}
 	}
 
 	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Eigen logbestand in uploads: direct schrijven met LOCK_EX, WP_Filesystem kent geen append en kan om FTP-gegevens vragen.
@@ -2524,6 +2552,10 @@ function mediamora_antispam_maybe_send_nearmiss_alert() {
 
 	if ( empty( $recent ) ) {
 		update_option( 'mediamora_antispam_last_nearmiss_alert', $nu, false );
+		// Zie de rapportmail: een regel uit de verzendseconde krijgt een eigen event.
+		if ( $voor_volgende ) {
+			mediamora_antispam_plan_mail( 'mediamora_antispam_nearmiss_alert', 'mediamora_antispam_last_nearmiss_alert', $s['nearmiss_email_interval'] );
+		}
 		return;
 	}
 
@@ -2549,6 +2581,9 @@ function mediamora_antispam_maybe_send_nearmiss_alert() {
 	// Zie de rapportmail: pas opslaan als de mail weg is.
 	if ( $verstuurd ) {
 		update_option( 'mediamora_antispam_last_nearmiss_alert', $nu, false );
+		if ( $voor_volgende ) {
+			mediamora_antispam_plan_mail( 'mediamora_antispam_nearmiss_alert', 'mediamora_antispam_last_nearmiss_alert', $s['nearmiss_email_interval'] );
+		}
 	} else {
 		mediamora_antispam_plan_retry( 'mediamora_antispam_nearmiss_alert', $nu, $s['nearmiss_email_interval'] );
 	}
