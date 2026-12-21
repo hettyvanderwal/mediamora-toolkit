@@ -19,6 +19,7 @@ if ( 'cli' !== PHP_SAPI ) {
 $deel = $argv[1] ?? 'mails';
 
 define( 'ABSPATH', __DIR__ . '/' );
+define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
 define( 'DAY_IN_SECONDS', 86400 );
 define( 'WP_CONTENT_DIR', sys_get_temp_dir() . '/mm-antispam-test-' . getmypid() );
@@ -113,17 +114,19 @@ function schrijf_log( $bestand, $regels ) {
 	file_put_contents( $bestand, implode( "\n", $regels ) . "\n" );
 }
 
-// De labels van de regels in de laatst verstuurde mail, in volgorde.
+// De labels van de regels in de laatst verstuurde mail, in volgorde. Achter
+// de waarde kan nog formulier en kenmerken staan, zoals mediamora_antispam_log()
+// die schrijft.
 function labels_in_mail() {
 	$mail = end( $GLOBALS['mails'] );
-	if ( ! $mail || ! preg_match_all( '/\| waarde: (\S+)$/m', $mail['tekst'], $m ) ) {
+	if ( ! $mail || ! preg_match_all( '/\| waarde: (\S+?)(?= \||$)/m', $mail['tekst'], $m ) ) {
 		return array();
 	}
 	return $m[1];
 }
 
 function labels_in_bestand( $bestand ) {
-	preg_match_all( '/\| waarde: (\S+)$/m', (string) @file_get_contents( $bestand ), $m );
+	preg_match_all( '/\| waarde: (\S+?)(?= \||$)/m', (string) @file_get_contents( $bestand ), $m );
 	return $m[1];
 }
 
@@ -164,6 +167,21 @@ if ( 'aanzetten' === $deel ) {
 	mediamora_antispam_maybe_send_report();
 	$test( 'rapport uit: geen mail', array() === $GLOBALS['mails'] );
 	$test( 'rapport uit: last_report wel bijgewerkt', get_option( 'mediamora_antispam_last_report' ) >= $nu );
+
+	// Rapportage uit en een regel uit de verzendseconde: geen event, want er
+	// komt toch geen rapport.
+	$GLOBALS['events'] = array();
+	nieuwe_seconde();
+	$moment = time();
+	file_put_contents( $log, regel( $moment, 'uit_zelfde_seconde' ) . "\n", FILE_APPEND );
+	$GLOBALS['opties']['mediamora_antispam_last_report'] = $moment - 2 * DAG;
+	mediamora_antispam_maybe_send_report();
+	if ( get_option( 'mediamora_antispam_last_report' ) === $moment ) {
+		$test( 'rapport uit: regel uit de verzendseconde plant niets in', ! isset( $GLOBALS['events']['mediamora_antispam_report'] ) );
+		$test( 'rapport uit: nog steeds geen mail', array() === $GLOBALS['mails'] );
+	} else {
+		echo "let op: rapport uit, de seconde tikte door tijdens het verzenden, niet getest\n";
+	}
 
 	// Vangnet uit: de functie stopt meteen, last_nearmiss_alert blijft oud.
 	$GLOBALS['opties']['mediamora_antispam_last_nearmiss_alert'] = $nu - 10 * DAG;
@@ -295,10 +313,14 @@ foreach ( $soorten as $soort => $s ) {
 	$test( "$soort: regel binnen de periode ingepland op het eind van de periode", ( $GLOBALS['events'][ $hook ] ?? 0 ) === $nu - 3600 + DAG );
 	$logt();
 	$test( "$soort: tweede regel plant niets extra", ( $GLOBALS['events'][ $hook ] ?? 0 ) === $nu - 3600 + DAG );
+	// Na de periode over ongeveer een minuut, niet in dezelfde seconde: dan
+	// valt de regel die het event inplant altijd vóór $nu van die run.
 	$GLOBALS['events'] = array();
 	$GLOBALS['opties'][ $optie ] = $nu - 2 * DAG;
+	$voor = time();
 	$logt();
-	$test( "$soort: regel na de periode meteen ingepland", ( $GLOBALS['events'][ $hook ] ?? PHP_INT_MAX ) <= time() );
+	$gepland = $GLOBALS['events'][ $hook ] ?? 0;
+	$test( "$soort: regel na de periode over een minuut ingepland", $gepland >= $voor + MINUTE_IN_SECONDS && $gepland <= time() + MINUTE_IN_SECONDS );
 
 	// 8. Event dat te vroeg draait: plant zich opnieuw in op het eind van
 	// de periode en mailt niets.
@@ -330,6 +352,32 @@ foreach ( $soorten as $soort => $s ) {
 	$stuur();
 	$test( "$soort, nieuwe poging: dezelfde regels plus de nieuwe, niets dubbel", array( 'm1', 'm2', 'm3' ) === labels_in_mail() && 1 === count( $GLOBALS['mails'] ) );
 	$test( "$soort, nieuwe poging gelukt: tijdstip bijgewerkt", get_option( $optie ) >= $nu );
+
+	// 10. Na een rustige periode een regel loggen en in dezelfde seconde
+	// verzenden. Het tijdstip komt op $nu, dus de regel valt buiten dit
+	// venster; dan moet de volgende mail wel ingepland worden.
+	$GLOBALS['events'] = array();
+	$GLOBALS['mails']  = array();
+	nieuwe_seconde();
+	$moment = time();
+	schrijf_log( $bestand, array( regel( $moment - 3 * DAG, 'al_gemaild_rustig' ) ) );
+	$GLOBALS['opties'][ $optie ] = $moment - 2 * DAG;
+	$logt();
+	// WP-cron haalt een eenmalig event weg voordat het draait.
+	unset( $GLOBALS['events'][ $hook ] );
+	$stuur();
+	if ( time() === $moment && get_option( $optie ) === $moment ) {
+		$test( "$soort, zelfde seconde: geen mail", array() === $GLOBALS['mails'] );
+		$test( "$soort, zelfde seconde: volgende mail ingepland op het eind van de periode", ( $GLOBALS['events'][ $hook ] ?? 0 ) === $moment + DAG );
+		$test( "$soort, zelfde seconde: regel blijft in het log", in_array( 'nieuw', labels_in_bestand( $bestand ), true ) );
+		verschuif( $bestand, DAG );
+		$GLOBALS['events'] = array();
+		$stuur();
+		$test( "$soort, zelfde seconde: regel precies één keer in de volgende mail", 1 === count( $GLOBALS['mails'] ) && array( 'nieuw' ) === labels_in_mail() );
+		$test( "$soort, zelfde seconde: daarna niets meer ingepland", ! isset( $GLOBALS['events'][ $hook ] ) );
+	} else {
+		echo "let op: $soort, de seconde tikte door tijdens het verzenden, zelfde seconde niet getest\n";
+	}
 }
 
 // Opslaan terwijl beide al aan staan: de tijdstippen blijven staan.

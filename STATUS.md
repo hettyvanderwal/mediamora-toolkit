@@ -4,7 +4,7 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.39.0 (16 december 2026): de check op de eigen domeinnaam in de anti-spam vangt nu ook de geschreven variant uit sjablonen als "Hi {Domein} {Extensie} team" (`Hi Voorbeeld Nl team`), alleen met de extensie met een hoofdletter of in hoofdletters. v1.37.0, v1.38.0 en v1.39.0 zijn nog niet op een echte site getest.
+Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.39.1 (21 december 2026): de rapportmail en de vangnet-mail plannen nu ook een mail in voor een logregel uit de seconde van het verzenden, die eerst pas bij de volgende weigering of nooit gemaild werd. v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
@@ -37,4 +37,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 16 december 2026, Claude Code (release v1.39.0, klantdomein uit de README)
+Laatst bijgewerkt: 21 december 2026, Claude Code (release v1.39.1, rapportmail en vangnet-mail)
