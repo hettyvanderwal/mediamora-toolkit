@@ -4,18 +4,18 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.39.1 (21 december 2026): de rapportmail en de vangnet-mail plannen nu ook een mail in voor een logregel uit de seconde van het verzenden, die eerst pas bij de volgende weigering of nooit gemaild werd. v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
+v1.40.0 staat klaar op de branch `dev-1.40.0`, nog niet gepusht: nieuwe module Kleurprofiel P3 naar sRGB. Getest met GD in een lokale WordPress met en zonder EWWW; de route met Imagick is nog nergens gedraaid (de testgevallen draaien daar in Controles). Laatste release: v1.39.1 (21 december 2026): de rapportmail en de vangnet-mail plannen nu ook een mail in voor een logregel uit de seconde van het verzenden, die eerst pas bij de volgende weigering of nooit gemaild werd. v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
-2. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
-3. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
-4. Op een site waar de twijfelmail aan staat in de gaten houden of berichten met het sjabloon "Hi {Domein} {Extensie} team" nu met reden `noemt eigen domeinnaam` in de log komen, en of er geen echte berichten onterecht tussen zitten.
+1. v1.40.0: op een site met Imagick en op een site zonder een echte iPhone-foto uploaden, staand en liggend. Kleuren en stand naast het origineel leggen, en op het tabblad Snelheid de methode en de duur aflezen. Zonder Imagick duurde 12 megapixel lokaal 2 seconden; gedeelde hosting is trager.
+2. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
+3. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
+4. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
+5. Op een site waar de twijfelmail aan staat in de gaten houden of berichten met het sjabloon "Hi {Domein} {Extensie} team" nu met reden `noemt eigen domeinnaam` in de log komen, en of er geen echte berichten onterecht tussen zitten.
 
 ## Gepland
 
-- Module die iPhone-foto's met een Display P3-profiel bij het uploaden omrekent naar sRGB.
 - Tijdelijke accounts: standaardtermijn van 30 dagen, per account nog aan te passen. Kleine uitbreiding van de bestaande module, die nu alleen een verloopdatum per account kent.
 - Derde beveiligingsreview met Codex. Nog niet gepland, geen datum.
 
@@ -29,7 +29,7 @@ Deze staan niet opnieuw ter discussie.
 - Geen modules voor één klant.
 - Geen automatische updates en geen versierapportage per site.
 - Testen op een echte site, geen aparte testsite.
-- `elementor_versie`, `schema_basis` en `template_css` staan standaard aan; `font_preload` en `rest_users` standaard uit (`rest_users` alleen aan op webshops).
+- `elementor_versie`, `schema_basis`, `template_css` en `kleurprofiel` staan standaard aan; `font_preload` en `rest_users` standaard uit (`rest_users` alleen aan op webshops).
 - Preview-link hoort uit op live sites.
 - Handmatig installeren altijd met de releasebijlage `mediamora-toolkit.zip`, niet met "Source code".
 
@@ -37,4 +37,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 21 december 2026, Claude Code (release v1.39.1, rapportmail en vangnet-mail)
+Laatst bijgewerkt: 24 december 2026, Claude Code (v1.40.0 op de branch, kleurprofiel)

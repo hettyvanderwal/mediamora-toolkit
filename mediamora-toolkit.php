@@ -3,7 +3,7 @@
  * Plugin Name:       Mediamora Toolkit
  * Plugin URI:        https://github.com/hettyvanderwal/mediamora-toolkit
  * Description:       De vaste Mediamora-onderdelen in één plugin, per onderdeel aan en uit te zetten onder Instellingen > Mediamora Toolkit.
- * Version:           1.39.1
+ * Version:           1.40.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Update URI:        https://github.com/hettyvanderwal/mediamora-toolkit
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * updates telt alleen de kop, zie mm_toolkit_huidige_versie(); deze
  * constante is er voor de rest, zoals de mailheader van de Formuliermonitor.
  */
-const MM_TOOLKIT_VERSIE = '1.39.1';
+const MM_TOOLKIT_VERSIE = '1.40.0';
 const MM_TOOLKIT_REPO   = 'hettyvanderwal/mediamora-toolkit';
 const MM_TOOLKIT_SLUG   = 'mediamora-toolkit';
 const MM_TOOLKIT_OPTIE  = 'mm_toolkit_modules';
@@ -752,6 +752,9 @@ function mm_toolkit_scherm() {
 		if ( 'template_css' === $sleutel && $s['laden'] && function_exists( 'mm_template_css_status_regel' ) ) {
 			$tekst .= '<br><span style="color:#646970;">' . mm_template_css_status_regel() . '</span>';
 		}
+		if ( 'kleurprofiel' === $sleutel && $s['laden'] && function_exists( 'mm_kleurprofiel_status_regel' ) ) {
+			$tekst .= '<br><span style="color:#646970;">' . mm_kleurprofiel_status_regel() . '</span> <a href="#mm-kleurprofiel">Bestaande afbeeldingen</a>';
+		}
 		if ( 'instagram' === $sleutel && $s['laden'] && function_exists( 'mm_instagram_status_regel' ) ) {
 			$tekst .= '<br><span style="color:#646970;">' . mm_instagram_status_regel() . '</span>';
 		}
@@ -797,6 +800,10 @@ function mm_toolkit_scherm() {
 	// Eigen formulier met de knop Nu tellen, dus na het formulier hierboven.
 	if ( $tab === $modules['meta_opruimen']['tabblad'] && $status['meta_opruimen']['laden'] && function_exists( 'mm_meta_opruimen_overzicht' ) ) {
 		mm_meta_opruimen_overzicht();
+	}
+
+	if ( $tab === $modules['kleurprofiel']['tabblad'] && $status['kleurprofiel']['laden'] && function_exists( 'mm_kleurprofiel_overzicht' ) ) {
+		mm_kleurprofiel_overzicht();
 	}
 
 	if ( $tab === $modules['tijdelijke_accounts']['tabblad'] && $status['tijdelijke_accounts']['laden'] && function_exists( 'mm_tijdelijk_overzicht' ) ) {

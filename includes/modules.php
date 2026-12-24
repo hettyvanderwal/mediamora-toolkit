@@ -273,6 +273,22 @@ function mm_toolkit_modules() {
 			'tabblad'         => 'snelheid',
 			'onderhoud'       => false,
 		),
+		// Standaard aan: doet alleen iets bij een foto met een P3-profiel. De
+		// knop voor bestaande afbeeldingen draait nooit vanzelf.
+		'kleurprofiel'      => array(
+			'naam'            => 'Kleurprofiel P3 naar sRGB',
+			'uitleg'          => 'Rekent foto\'s met het kleurprofiel Display P3 (iPhone en veel andere toestellen) bij het uploaden om naar sRGB, voordat WordPress de verkleinde versies maakt en EWWW optimaliseert. Zonder deze stap worden ze fletser zodra GD of EWWW het profiel weghaalt. EWWW kan de metadata, met de GPS-gegevens, dus gewoon blijven verwijderen. Geldt voor JPEG, PNG en WebP, en voor HEIC als de server dat kan lezen (dat wordt een JPEG). Andere profielen blijven ongemoeid. Zonder Imagick wordt het origineel meteen verkleind naar de maximale maat van WordPress. Bestaande afbeeldingen zijn onder de tabel om te zetten.',
+			'bestand'         => 'kleurprofiel.php',
+			'standaard'       => true,
+			'losse_mu'        => '',
+			'losse_plugin'    => '',
+			'merkteken'       => array(),
+			'scherm'          => '',
+			'vereist'         => '',
+			'thema_merkteken' => '',
+			'tabblad'         => 'snelheid',
+			'onderhoud'       => false,
+		),
 		// Standaard aan: er komen geen bestanden bij, dezelfde CSS komt alleen
 		// in de head in plaats van onderaan de pagina.
 		'template_css'      => array(
