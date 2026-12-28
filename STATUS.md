@@ -4,11 +4,13 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-v1.40.0 staat klaar op de branch `dev-1.40.0`, nog niet gepusht: nieuwe module Kleurprofiel P3 naar sRGB. Getest met GD in een lokale WordPress met en zonder EWWW; de route met Imagick is nog nergens gedraaid (de testgevallen draaien daar in Controles). Laatste release: v1.39.1 (21 december 2026): de rapportmail en de vangnet-mail plannen nu ook een mail in voor een logregel uit de seconde van het verzenden, die eerst pas bij de volgende weigering of nooit gemaild werd. v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
+Branch `dev-1.40.0`, pull request naar `main` staat open: nieuwe module Kleurprofiel P3 naar sRGB. Nog niet mergen, geen tag en geen release: eerst testen op een echte site. Lokaal getest met GD, met en zonder EWWW; de route met Imagick alleen met de testgevallen in Controles.
+
+Laatste release: v1.39.1 (21 december 2026): de rapportmail en de vangnet-mail plannen nu ook een mail in voor een logregel uit de seconde van het verzenden, die eerst pas bij de volgende weigering of nooit gemaild werd. v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. v1.40.0: op een site met Imagick en op een site zonder een echte iPhone-foto uploaden, staand en liggend. Kleuren en stand naast het origineel leggen, en op het tabblad Snelheid de methode en de duur aflezen. Zonder Imagick duurde 12 megapixel lokaal 2 seconden; gedeelde hosting is trager.
+1. `dev-1.40.0` testen op een echte site, vóór het mergen: een site met Imagick en een site zonder. Een echte iPhone-foto uploaden, staand en liggend, en waar de server het kan lezen ook een HEIC. Kleuren en stand naast het origineel leggen, en op het tabblad Snelheid de methode en de duur aflezen. Zonder Imagick duurde 12 megapixel lokaal 2 seconden; gedeelde hosting is trager.
 2. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
 3. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
 4. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
@@ -37,4 +39,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 24 december 2026, Claude Code (v1.40.0 op de branch, kleurprofiel)
+Laatst bijgewerkt: 28 december 2026, Claude Code (`dev-1.40.0`, pull request voor kleurprofiel)

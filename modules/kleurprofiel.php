@@ -847,6 +847,13 @@ function mm_kleurprofiel_volgende( $vanaf, $aantal ) {
  */
 function mm_kleurprofiel_bestaande( $id ) {
 
+	// De lijst bevat geen gemarkeerde bijlagen, maar een tweede tabblad kan deze
+	// intussen hebben omgezet. Nooit twee keer omrekenen, dus hier nog eens.
+	wp_cache_delete( $id, 'post_meta' );
+	if ( metadata_exists( 'post', $id, MM_KLEURPROFIEL_META ) ) {
+		return false;
+	}
+
 	$vol       = get_attached_file( $id );
 	$origineel = wp_get_original_image_path( $id );
 	$origineel = $origineel && is_file( $origineel ) ? $origineel : $vol;

@@ -58,6 +58,16 @@ function update_option( $naam, $waarde ) {
 function update_post_meta( $id, $sleutel, $waarde ) {
 	$GLOBALS['mm_meta'][ $id ][ $sleutel ] = $waarde;
 }
+function get_post_meta( $id, $sleutel ) {
+	return isset( $GLOBALS['mm_meta'][ $id ][ $sleutel ] ) ? $GLOBALS['mm_meta'][ $id ][ $sleutel ] : '';
+}
+function metadata_exists( $soort, $id, $sleutel ) {
+	return isset( $GLOBALS['mm_meta'][ $id ][ $sleutel ] );
+}
+function wp_cache_delete() {}
+function wp_get_original_image_path( $id ) {
+	return $GLOBALS['mm_pad'][ $id ];
+}
 function get_attached_file( $id ) {
 	return $GLOBALS['mm_pad'][ $id ];
 }
@@ -374,6 +384,19 @@ touch( $map . '/oud.jpg', time() - 86400 );
 $mm_pad[6] = $map . '/oud.jpg';
 mm_kleurprofiel_bij_bijlage( 6 );
 geval( 'bijlage op een bestaand bestand blijft voor de knop', ! isset( $mm_meta[6] ) && mm_kleurprofiel_is_p3( mm_kleurprofiel_icc( $map . '/oud.jpg' ) ) );
+
+/* De knop: nooit twee keer. */
+
+file_put_contents( $map . '/al.jpg', jpeg_met( $klein, $p3 ) );
+$voor       = md5_file( $map . '/al.jpg' );
+$mm_pad[7]  = $map . '/al.jpg';
+$mm_meta[7] = array( '_mm_p3_omgezet' => 1 );
+geval( 'knop: gemarkeerde bijlage overgeslagen, ook als er nog een P3-profiel in zit', false === mm_kleurprofiel_bestaande( 7 ) && md5_file( $map . '/al.jpg' ) === $voor );
+$mm_meta[7]['_mm_p3_bezig'] = 1;
+geval( 'knop: ook met een achtergebleven _mm_p3_bezig', false === mm_kleurprofiel_bestaande( 7 ) && md5_file( $map . '/al.jpg' ) === $voor );
+unset( $mm_meta[1] );
+$voor = md5_file( $map . '/foto.jpg' );
+geval( 'knop: omgerekende foto zonder markering wordt niet nog eens omgerekend', false === mm_kleurprofiel_bestaande( 1 ) && md5_file( $map . '/foto.jpg' ) === $voor );
 
 /* Imagick. */
 
