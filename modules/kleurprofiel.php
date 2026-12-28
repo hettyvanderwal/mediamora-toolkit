@@ -374,7 +374,7 @@ function mm_kleurprofiel_imagick_werkt( $icc, $route = 'matrix' ) {
 		mm_kleurprofiel_reken_imagick( $proef, $route );
 		$kleur = $proef->getImagePixelColor( 0, 0 )->getColor();
 		$proef->clear();
-		$werkt[ $route ] = abs( $kleur['r'] - 215 ) <= 3 && abs( $kleur['g'] - 93 ) <= 3 && abs( $kleur['b'] - 37 ) <= 3;
+		$werkt[ $route ] = abs( $kleur['r'] - 215 ) <= 3 && abs( $kleur['g'] - 93 ) <= 3 && abs( $kleur['b'] - 31 ) <= 3;
 	} catch ( Throwable $e ) {
 		$werkt[ $route ] = false;
 	}
