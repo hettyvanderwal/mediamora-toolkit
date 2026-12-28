@@ -4,7 +4,11 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. Laatste release: v1.39.1 (21 december 2026): de rapportmail en de vangnet-mail plannen nu ook een mail in voor een logregel uit de seconde van het verzenden, die eerst pas bij de volgende weigering of nooit gemaild werd. v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
+Niets.
+
+Laatste release: v1.40.0 (28 december 2026): nieuwe module Kleurprofiel P3 naar sRGB, die foto's in Display P3 (iPhone) bij het uploaden omrekent naar sRGB, zodat ze niet fletser worden als EWWW de metadata verwijdert. Getest op een echte site met Imagick en EWWW. Nog niet getest: een echte HEIC van een iPhone, en een host helemaal zonder Imagick.
+
+v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
@@ -15,7 +19,6 @@ Niets actief. Op GitHub staat alleen `main`, er zijn geen open pull requests. La
 
 ## Gepland
 
-- Module die iPhone-foto's met een Display P3-profiel bij het uploaden omrekent naar sRGB.
 - Tijdelijke accounts: standaardtermijn van 30 dagen, per account nog aan te passen. Kleine uitbreiding van de bestaande module, die nu alleen een verloopdatum per account kent.
 - Derde beveiligingsreview met Codex. Nog niet gepland, geen datum.
 
@@ -29,7 +32,7 @@ Deze staan niet opnieuw ter discussie.
 - Geen modules voor één klant.
 - Geen automatische updates en geen versierapportage per site.
 - Testen op een echte site, geen aparte testsite.
-- `elementor_versie`, `schema_basis` en `template_css` staan standaard aan; `font_preload` en `rest_users` standaard uit (`rest_users` alleen aan op webshops).
+- `elementor_versie`, `schema_basis`, `template_css` en `kleurprofiel` staan standaard aan; `font_preload` en `rest_users` standaard uit (`rest_users` alleen aan op webshops).
 - Preview-link hoort uit op live sites.
 - Handmatig installeren altijd met de releasebijlage `mediamora-toolkit.zip`, niet met "Source code".
 
@@ -37,4 +40,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 21 december 2026, Claude Code (release v1.39.1, rapportmail en vangnet-mail)
+Laatst bijgewerkt: 28 december 2026, Claude Code (v1.40.0)

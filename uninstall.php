@@ -186,6 +186,11 @@ function mm_toolkit_uninstall_site( $los ) {
 		delete_option( $naam );
 	}
 
+	// Kleurprofiel: _mm_p3_omgezet blijft staan. De bestanden zelf zijn blijvend
+	// omgerekend, en dat blijft waar zonder de toolkit.
+	delete_option( 'mm_kleurprofiel_laatste' );
+	delete_metadata( 'post', 0, '_mm_p3_bezig', '', true );
+
 	// Formuliertest: de losse Formuliermonitor kent hem niet, dus altijd opruimen.
 	wp_unschedule_hook( 'mm_formuliertest_maandelijks' );
 	delete_option( 'mm_formuliertest_laatste' );

@@ -160,6 +160,8 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
+          # Voor tests/kleurprofiel.php, dat beide routes test.
+          extensions: gd, exif, imagick
           coverage: none
 
       # Elk testbestand draait los en geeft exitcode 1 als er een geval misgaat.
