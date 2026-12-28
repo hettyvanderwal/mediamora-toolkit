@@ -22,9 +22,15 @@
  * 4. wp_generate_attachment_metadata: WordPress maakt de verkleinde versies,
  *    daarna (prioriteit 15) optimaliseert EWWW en maakt het webp.
  *
- * Imagick rekent om met het profiel uit de foto en het meegeleverde
- * assets/srgb-v4.icc (Compact-ICC-Profiles van Clinton Ingram, CC0). EXIF en
- * dus de Orientation blijven staan; WordPress draait de foto zelf.
+ * Imagick rekent om met dezelfde matrix als GD, in lineair licht, en zet het
+ * meegeleverde assets/srgb-v4.icc erop (Compact-ICC-Profiles van Clinton
+ * Ingram, CC0). profileImage() geeft hetzelfde beeld (verschil hooguit 2 op
+ * 255), maar deed op een echte site bijna 15 seconden over 12 megapixel, en is
+ * er nu alleen als de matrix niet kan. EXIF en dus de Orientation blijven
+ * staan; WordPress draait de foto zelf.
+ *
+ * Verkleint EWWW nieuwe uploads, dan gaat de foto al vóór het omrekenen naar
+ * die maat. Dat scheelt pixels, en EWWW doet het anders direct daarna.
  *
  * GD kent geen profielen. Daar gaat de foto eerst naar de
  * big_image_size_threshold van WordPress (2560 als die uit staat, zoals met
@@ -300,10 +306,11 @@ function mm_kleurprofiel_fout( $melding ) {
  *
  * @param string $bestand Het bestand met een P3-profiel.
  * @param string $doel    Waar de omgerekende versie komt. Leeg: op zijn plek.
- * @return string De methode, 'Imagick' of 'GD'.
+ * @param int[]  $max     Grootste breedte en hoogte, rechtop gezien. 0: geen grens.
+ * @return string De methode, voor de statusregel. 'GD' als het via GD ging.
  * @throws RuntimeException Als het niet lukt; $bestand is dan niet veranderd.
  */
-function mm_kleurprofiel_omrekenen( $bestand, $doel = '' ) {
+function mm_kleurprofiel_omrekenen( $bestand, $doel = '', $max = array( 0, 0 ) ) {
 
 	$doel = '' === $doel ? $bestand : $doel;
 
@@ -314,39 +321,49 @@ function mm_kleurprofiel_omrekenen( $bestand, $doel = '' ) {
 		@set_time_limit( 180 );
 	}
 
-	$icc = mm_kleurprofiel_icc( $bestand );
-	if ( mm_kleurprofiel_imagick_werkt( $icc ) ) {
+	$icc    = mm_kleurprofiel_icc( $bestand );
+	$routes = array(
+		'matrix'  => 'Imagick',
+		'profiel' => 'Imagick (profileImage)',
+	);
+	foreach ( $routes as $route => $naam ) {
+		if ( ! mm_kleurprofiel_imagick_werkt( $icc, $route ) ) {
+			continue;
+		}
 		try {
-			mm_kleurprofiel_met_imagick( $bestand, $doel );
-			return 'Imagick';
-		} catch ( Exception $e ) {
-			// Bijvoorbeeld een limiet in policy.xml van de host. GD kan het dan
-			// vaak nog wel; zo niet, dan komt de fout daarvandaan.
+			mm_kleurprofiel_met_imagick( $bestand, $doel, $max, $route );
+			return $naam;
+		} catch ( Throwable $e ) {
+			// Bijvoorbeeld een beeld dat geen gewoon RGB is, of een limiet in
+			// policy.xml van de host. De volgende methode kan het dan vaak nog
+			// wel; zo niet, dan komt de fout van GD.
 			unset( $e );
 		}
 	}
 
-	mm_kleurprofiel_met_gd( $bestand, $doel );
+	mm_kleurprofiel_met_gd( $bestand, $doel, $max );
 	return 'GD';
 }
 
 /**
- * Kan Imagick hier echt kleurprofielen omrekenen? Een ImageMagick zonder lcms
- * plakt het nieuwe profiel op de foto zonder de pixels te veranderen, en dan
- * zou de kleur juist verloren gaan. Daarom een proef met één pixel.
+ * Kan Imagick hier echt omrekenen langs deze route? Een ImageMagick zonder
+ * lcms plakt met profileImage() het nieuwe profiel op de foto zonder de pixels
+ * te veranderen, en in oude versies werkt de matrix niet of anders. Dan zou de
+ * kleur juist verloren gaan. Daarom een proef met één pixel.
  *
- * @param string $icc Het P3-profiel uit de foto.
+ * @param string $icc   Het P3-profiel uit de foto.
+ * @param string $route 'matrix' of 'profiel'.
  * @return bool
  */
-function mm_kleurprofiel_imagick_werkt( $icc ) {
-	static $werkt = null;
+function mm_kleurprofiel_imagick_werkt( $icc, $route = 'matrix' ) {
+	static $werkt = array();
 
-	if ( null !== $werkt ) {
-		return $werkt;
+	if ( isset( $werkt[ $route ] ) ) {
+		return $werkt[ $route ];
 	}
-	$werkt = false;
+	$werkt[ $route ] = false;
 	if ( '' === $icc || ! extension_loaded( 'imagick' ) || ! class_exists( 'Imagick', false ) ) {
-		return $werkt;
+		return false;
 	}
 
 	try {
@@ -354,14 +371,91 @@ function mm_kleurprofiel_imagick_werkt( $icc ) {
 		$proef->newImage( 1, 1, new ImagickPixel( 'rgb(200,100,50)' ) );
 		$proef->setImageFormat( 'png' );
 		$proef->profileImage( 'icc', $icc );
-		$proef->profileImage( 'icc', mm_kleurprofiel_srgb() );
+		mm_kleurprofiel_reken_imagick( $proef, $route );
 		$kleur = $proef->getImagePixelColor( 0, 0 )->getColor();
 		$proef->clear();
-		$werkt = abs( $kleur['r'] - 215 ) <= 3 && abs( $kleur['g'] - 93 ) <= 3;
-	} catch ( Exception $e ) {
-		$werkt = false;
+		$werkt[ $route ] = abs( $kleur['r'] - 215 ) <= 3 && abs( $kleur['g'] - 93 ) <= 3 && abs( $kleur['b'] - 37 ) <= 3;
+	} catch ( Throwable $e ) {
+		$werkt[ $route ] = false;
 	}
-	return $werkt;
+	return $werkt[ $route ];
+}
+
+/**
+ * Van Display P3 naar sRGB, in lineair licht. Elke rij geeft een kanaal van
+ * sRGB, uit rood, groen en blauw van P3.
+ *
+ * @return float[][]
+ */
+function mm_kleurprofiel_matrix() {
+	return array(
+		array( 1.2249401, -0.2249404, 0.0 ),
+		array( -0.0420569, 1.0420571, 0.0 ),
+		array( -0.0196376, -0.0786361, 1.0982735 ),
+	);
+}
+
+/**
+ * Rekent een Imagick-beeld met een P3-profiel om naar sRGB, op zijn plek.
+ *
+ * @param Imagick $beeld
+ * @param string  $route 'matrix' of 'profiel'.
+ * @throws RuntimeException Als deze route niet kan; $beeld is dan onbruikbaar.
+ */
+function mm_kleurprofiel_reken_imagick( $beeld, $route ) {
+
+	if ( 'matrix' !== $route ) {
+		// De foto heeft zijn P3-profiel nog bij zich, en dat is dan de bron.
+		$beeld->profileImage( 'icc', mm_kleurprofiel_srgb() );
+		return;
+	}
+
+	if ( Imagick::COLORSPACE_SRGB !== $beeld->getImageColorspace() ) {
+		throw new RuntimeException( 'geen gewoon RGB' );
+	}
+
+	// Vijf bij vijf, want 3 bij 3 weigert Imagick. De laatste twee rijen zijn
+	// zwart en alpha, en blijven gelijk.
+	$matrix = array();
+	foreach ( mm_kleurprofiel_matrix() as $rij ) {
+		array_push( $matrix, $rij[0], $rij[1], $rij[2], 0.0, 0.0 );
+	}
+	array_push( $matrix, 0.0, 0.0, 0.0, 1.0, 0.0 );
+	array_push( $matrix, 0.0, 0.0, 0.0, 0.0, 1.0 );
+
+	// COLORSPACE_RGB is in ImageMagick het lineaire RGB. Het ICC-profiel gaat
+	// bij deze stap vanzelf weg, de EXIF blijft.
+	$gelukt = $beeld->transformImageColorspace( Imagick::COLORSPACE_RGB )
+		&& $beeld->colorMatrixImage( $matrix )
+		&& $beeld->transformImageColorspace( Imagick::COLORSPACE_SRGB )
+		&& $beeld->setImageProfile( 'icc', mm_kleurprofiel_srgb() );
+	if ( ! $gelukt ) {
+		throw new RuntimeException( 'de matrix werkt niet in deze Imagick' );
+	}
+}
+
+/**
+ * De maat van een foto binnen een grens. De grens geldt voor de foto rechtop,
+ * want EWWW draait hem voordat het verkleint. Bij Orientation 5 tot en met 8
+ * zijn breedte en hoogte in het bestand omgewisseld.
+ *
+ * @param int   $breed Zoals in het bestand.
+ * @param int   $hoog  Zoals in het bestand.
+ * @param int   $stand Orientation uit de EXIF.
+ * @param int[] $max   Breedte en hoogte, 0 is geen grens.
+ * @return int[] Breedte en hoogte zoals in het bestand; nooit groter.
+ */
+function mm_kleurprofiel_maat( $breed, $hoog, $stand, $max ) {
+	$gedraaid  = $stand >= 5 && $stand <= 8;
+	$max_breed = $max[0] > 0 ? $max[0] : PHP_INT_MAX;
+	$max_hoog  = $max[1] > 0 ? $max[1] : PHP_INT_MAX;
+	if ( $gedraaid ) {
+		list( $max_breed, $max_hoog ) = array( $max_hoog, $max_breed );
+	}
+	if ( $breed <= $max_breed && $hoog <= $max_hoog ) {
+		return array( $breed, $hoog );
+	}
+	return wp_constrain_dimensions( $breed, $hoog, min( $max_breed, $breed ), min( $max_hoog, $hoog ) );
 }
 
 function mm_kleurprofiel_srgb() {
@@ -369,15 +463,34 @@ function mm_kleurprofiel_srgb() {
 	return (string) file_get_contents( MM_TOOLKIT_MAP . '/assets/srgb-v4.icc' );
 }
 
-function mm_kleurprofiel_met_imagick( $bestand, $doel ) {
+/**
+ * @param string $bestand
+ * @param string $doel
+ * @param int[]  $max   Zie mm_kleurprofiel_omrekenen().
+ * @param string $route 'matrix' of 'profiel'.
+ */
+function mm_kleurprofiel_met_imagick( $bestand, $doel, $max = array( 0, 0 ), $route = 'matrix' ) {
 
 	$beeld = new Imagick( $bestand );
 	if ( $beeld->getNumberImages() > 1 ) {
 		throw new RuntimeException( 'animatie' );
 	}
 
-	// De foto heeft zijn P3-profiel nog bij zich, en dat is dan de bron.
-	$beeld->profileImage( 'icc', mm_kleurprofiel_srgb() );
+	$breed = $beeld->getImageWidth();
+	$hoog  = $beeld->getImageHeight();
+	// EWWW draait alleen JPEG rechtop, en HEIC wordt hieronder een JPEG.
+	$foto  = ! in_array( $beeld->getImageFormat(), array( 'PNG', 'WEBP' ), true );
+	$stand = $foto ? $beeld->getImageOrientation() : 1;
+	$nieuw = mm_kleurprofiel_maat( $breed, $hoog, $stand, $max );
+	if ( $nieuw[0] !== $breed || $nieuw[1] !== $hoog ) {
+		// Zoals de editor van WordPress het doet, die EWWW anders gebruikt.
+		$beeld->resizeImage( $nieuw[0], $nieuw[1], Imagick::FILTER_TRIANGLE, 1 );
+		if ( $foto ) {
+			$beeld->unsharpMaskImage( 0.25, 0.25, 8, 0.065 );
+		}
+	}
+
+	mm_kleurprofiel_reken_imagick( $beeld, $route );
 
 	$soort = strtolower( pathinfo( $doel, PATHINFO_EXTENSION ) );
 	if ( 'png' === $soort ) {
@@ -422,7 +535,12 @@ function mm_kleurprofiel_rechtop_imagick( $beeld ) {
 	}
 }
 
-function mm_kleurprofiel_met_gd( $bestand, $doel ) {
+/**
+ * @param string $bestand
+ * @param string $doel
+ * @param int[]  $max Zie mm_kleurprofiel_omrekenen().
+ */
+function mm_kleurprofiel_met_gd( $bestand, $doel, $max = array( 0, 0 ) ) {
 
 	$maat = @getimagesize( $bestand );
 	$laad = array(
@@ -434,6 +552,7 @@ function mm_kleurprofiel_met_gd( $bestand, $doel ) {
 		throw new RuntimeException( 'dit bestandstype kan de server niet lezen' );
 	}
 	list( $breed, $hoog ) = $maat;
+	$stand                = 'image/jpeg' === $maat['mime'] ? mm_kleurprofiel_stand( $bestand ) : 1;
 
 	/** This filter is documented in wp-admin/includes/image.php */
 	$grens = (int) apply_filters( 'big_image_size_threshold', 2560, array( $breed, $hoog ), $bestand, 0 );
@@ -441,7 +560,8 @@ function mm_kleurprofiel_met_gd( $bestand, $doel ) {
 	// van WordPress: een foto van 12 of 48 megapixel pixel voor pixel omrekenen
 	// duurt op gedeelde hosting te lang.
 	$grens = $grens > 0 ? $grens : 2560;
-	$nieuw = $breed > $grens || $hoog > $grens ? wp_constrain_dimensions( $breed, $hoog, $grens, $grens ) : array( $breed, $hoog );
+	$nieuw = mm_kleurprofiel_maat( $breed, $hoog, $stand, $max );
+	$nieuw = mm_kleurprofiel_maat( $nieuw[0], $nieuw[1], $stand, array( $grens, $grens ) );
 
 	// Eén pixel is vier bytes. Bij het verkleinen staan het origineel en de
 	// kleine versie in het geheugen, bij het draaien twee keer de kleine.
@@ -451,7 +571,6 @@ function mm_kleurprofiel_met_gd( $bestand, $doel ) {
 		mm_kleurprofiel_fout( 'te weinig geheugen voor een foto van ' . $breed . ' x ' . $hoog );
 	}
 
-	$stand = 'image/jpeg' === $maat['mime'] ? mm_kleurprofiel_stand( $bestand ) : 1;
 	$beeld = @call_user_func( $laad[ $maat['mime'] ], $bestand );
 	if ( ! $beeld ) {
 		throw new RuntimeException( 'GD kan het bestand niet openen' );
@@ -545,6 +664,7 @@ function mm_kleurprofiel_rechtop_gd( $beeld, $stand ) {
  */
 function mm_kleurprofiel_pixels( $beeld ) {
 
+	$m  = mm_kleurprofiel_matrix();
 	$rr = array();
 	$rg = array();
 	$gr = array();
@@ -555,13 +675,13 @@ function mm_kleurprofiel_pixels( $beeld ) {
 	for ( $i = 0; $i < 256; $i++ ) {
 		$v    = $i / 255;
 		$lin  = 4095 * ( $v <= 0.04045 ? $v / 12.92 : pow( ( $v + 0.055 ) / 1.055, 2.4 ) );
-		$rr[] = 1.2249401 * $lin + 0.5; // + 0,5 om af te ronden
-		$rg[] = -0.2249404 * $lin;
-		$gr[] = -0.0420569 * $lin + 0.5;
-		$gg[] = 1.0420571 * $lin;
-		$br[] = -0.0196376 * $lin + 0.5;
-		$bg[] = -0.0786361 * $lin;
-		$bb[] = 1.0982735 * $lin;
+		$rr[] = $m[0][0] * $lin + 0.5; // + 0,5 om af te ronden
+		$rg[] = $m[0][1] * $lin;
+		$gr[] = $m[1][0] * $lin + 0.5;
+		$gg[] = $m[1][1] * $lin;
+		$br[] = $m[2][0] * $lin + 0.5;
+		$bg[] = $m[2][1] * $lin;
+		$bb[] = $m[2][2] * $lin;
 	}
 	$code = array();
 	for ( $i = 0; $i < 4096; $i++ ) {
@@ -609,7 +729,8 @@ function mm_kleurprofiel_op_zijn_plek( $tijdelijk, $doel ) {
 	if ( ! is_file( $tijdelijk ) || ! filesize( $tijdelijk ) ) {
 		throw new RuntimeException( 'opslaan mislukt' );
 	}
-	$rechten = @fileperms( is_file( $doel ) ? $doel : dirname( $doel ) );
+	// Een leeg bestand is een gereserveerde naam (HEIC), geen voorbeeld.
+	$rechten = @fileperms( is_file( $doel ) && filesize( $doel ) ? $doel : dirname( $doel ) );
 	if ( $rechten ) {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Zelfde rechten als het bestand dat vervangen wordt; direct, zodat het ook werkt als WP_Filesystem om FTP-gegevens zou vragen.
 		@chmod( $tijdelijk, $rechten & 0666 );
@@ -656,9 +777,10 @@ function mm_kleurprofiel_onthouden( $bestand, $stand = null ) {
  *
  * @param string $bestand
  * @param string $doel    Zie mm_kleurprofiel_omrekenen().
+ * @param int[]  $max     Zie mm_kleurprofiel_omrekenen().
  * @return bool True als er is omgerekend.
  */
-function mm_kleurprofiel_nieuw_bestand( $bestand, $doel = '' ) {
+function mm_kleurprofiel_nieuw_bestand( $bestand, $doel = '', $max = array( 0, 0 ) ) {
 
 	$begin   = microtime( true );
 	$omgezet = false;
@@ -672,14 +794,18 @@ function mm_kleurprofiel_nieuw_bestand( $bestand, $doel = '' ) {
 				require_once ABSPATH . 'wp-admin/includes/image.php';
 			}
 			$meta    = wp_read_image_metadata( $bestand );
-			$via     = mm_kleurprofiel_omrekenen( $bestand, $doel );
+			$via     = mm_kleurprofiel_omrekenen( $bestand, $doel, $max );
 			$omgezet = true;
 			$meta    = 'GD' === $via && is_array( $meta ) ? array_merge( $meta, array( 'orientation' => 1 ) ) : null;
-			mm_kleurprofiel_laatste( $via, microtime( true ) - $begin );
+			// De statusregel gaat over de foto, niet over de verkleinde versies
+			// die de browser er los achteraan stuurt.
+			if ( ! mm_kleurprofiel_losse_versie() ) {
+				mm_kleurprofiel_laatste( $via, microtime( true ) - $begin );
+			}
 		}
 	} catch ( Throwable $e ) {
 		$meta = null;
-		mm_kleurprofiel_laatste( '', microtime( true ) - $begin, $e->getMessage() );
+		mm_kleurprofiel_laatste( '', microtime( true ) - $begin, ( mm_kleurprofiel_losse_versie() ? 'verkleinde versie: ' : '' ) . $e->getMessage() );
 	}
 
 	mm_kleurprofiel_onthouden(
@@ -708,6 +834,81 @@ function mm_kleurprofiel_laatste( $via, $duur, $fout = '' ) {
 	);
 }
 
+add_filter( 'rest_request_before_callbacks', 'mm_kleurprofiel_rest', 10, 3 );
+
+/**
+ * Vanaf WordPress 7.1 maakt de browser de verkleinde versies en stuurt ze een
+ * voor een naar /wp/v2/media/<id>/sideload. Elke versie komt dan los langs
+ * wp_handle_upload. De context 'sideload' zegt niet genoeg: die hebben ook
+ * grote foto's van importers en koppelingen.
+ *
+ * @param mixed           $antwoord Gaat ongewijzigd door.
+ * @param array           $route
+ * @param WP_REST_Request $verzoek
+ * @return mixed
+ */
+function mm_kleurprofiel_rest( $antwoord, $route, $verzoek ) {
+	mm_kleurprofiel_losse_versie( 1 === preg_match( '#/media/\d+/sideload$#', $verzoek->get_route() ) );
+	return $antwoord;
+}
+
+/**
+ * Gaat dit verzoek over een losse versie bij een foto die er al is?
+ *
+ * @param bool|null $stand Meegegeven: bewaren.
+ * @return bool
+ */
+function mm_kleurprofiel_losse_versie( $stand = null ) {
+	static $los = false;
+	if ( null !== $stand ) {
+		$los = $stand;
+	}
+	return $los;
+}
+
+/**
+ * De maat waar EWWW deze upload straks naar verkleint. Zelfde keuze als in
+ * ewww_image_optimizer_resize_upload(): voor uploads buiten de
+ * mediabibliotheek om kan in EWWW een andere grens staan.
+ *
+ * @param string $bestand
+ * @return int[] Breedte en hoogte, 0 is geen grens.
+ */
+function mm_kleurprofiel_ewww_maat( $bestand ) {
+
+	$geen = array( 0, 0 );
+	// Losse versies uit de browser laat EWWW met rust.
+	if ( mm_kleurprofiel_losse_versie()
+		|| ! function_exists( 'ewww_image_optimizer_get_option' )
+		|| ! has_filter( 'wp_handle_upload', 'ewww_image_optimizer_handle_upload' )
+		|| function_exists( 'imsanity_get_max_width_height' )
+		|| apply_filters( 'ewww_image_optimizer_defer_resizing', false )
+		|| apply_filters( 'ewww_image_optimizer_crop_image', false ) ) {
+		return $geen;
+	}
+
+	$max = array(
+		ewww_image_optimizer_get_option( 'ewww_image_optimizer_maxmediawidth' ),
+		ewww_image_optimizer_get_option( 'ewww_image_optimizer_maxmediaheight' ),
+	);
+
+	$vandaan = (string) wp_get_referer();
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Alleen kijken waar de upload vandaan komt; WordPress heeft de nonce dan al gecontroleerd.
+	$media = ! empty( $_REQUEST['post_id'] ) || ( isset( $_REQUEST['action'] ) && 'upload-attachment' === $_REQUEST['action'] )
+		|| strpos( $vandaan, 'media-new.php' )
+		|| strpos( $vandaan, '/post.php' );
+	if ( ! $media ) {
+		$anders = array(
+			ewww_image_optimizer_get_option( 'ewww_image_optimizer_maxotherwidth' ),
+			ewww_image_optimizer_get_option( 'ewww_image_optimizer_maxotherheight' ),
+		);
+		$max    = $anders[0] || $anders[1] ? $anders : $max;
+	}
+
+	$max = apply_filters( 'ewww_image_optimizer_resize_dimensions', $max, $bestand );
+	return is_array( $max ) && isset( $max[0], $max[1] ) ? array( max( 0, (int) $max[0] ), max( 0, (int) $max[1] ) ) : $geen;
+}
+
 add_filter( 'wp_handle_upload', 'mm_kleurprofiel_bij_upload', 5 );
 
 /**
@@ -721,7 +922,7 @@ function mm_kleurprofiel_bij_upload( $upload ) {
 	}
 
 	if ( in_array( $upload['type'], array( 'image/jpeg', 'image/png', 'image/webp' ), true ) ) {
-		mm_kleurprofiel_nieuw_bestand( $upload['file'] );
+		mm_kleurprofiel_nieuw_bestand( $upload['file'], '', mm_kleurprofiel_ewww_maat( $upload['file'] ) );
 		return $upload;
 	}
 
@@ -729,17 +930,63 @@ function mm_kleurprofiel_bij_upload( $upload ) {
 	// het alleen lezen. WordPress maakt er toch een JPEG van; dat gebeurt nu
 	// hier, met de goede kleuren.
 	if ( mm_kleurprofiel_leest_heic( $upload['type'] ) ) {
+		if ( ! mm_kleurprofiel_is_p3( mm_kleurprofiel_icc( $upload['file'] ) ) ) {
+			return $upload;
+		}
 		$map  = dirname( $upload['file'] );
-		$naam = wp_unique_filename( $map, pathinfo( $upload['file'], PATHINFO_FILENAME ) . '.jpg' );
-		if ( mm_kleurprofiel_nieuw_bestand( $upload['file'], $map . '/' . $naam ) ) {
+		$naam = mm_kleurprofiel_jpg_naam( $upload['file'] );
+		if ( '' === $naam ) {
+			mm_kleurprofiel_laatste( '', 0, 'geen vrije naam voor de JPEG' );
+			return $upload;
+		}
+		if ( mm_kleurprofiel_nieuw_bestand( $upload['file'], $map . '/' . $naam, mm_kleurprofiel_ewww_maat( $upload['file'] ) ) ) {
 			mm_kleurprofiel_weg( $upload['file'] );
 			$upload['file'] = $map . '/' . $naam;
 			$upload['url']  = dirname( $upload['url'] ) . '/' . $naam;
 			$upload['type'] = 'image/jpeg';
+		} else {
+			// Alleen de lege reservering.
+			mm_kleurprofiel_weg( $map . '/' . $naam );
 		}
 	}
 
 	return $upload;
+}
+
+/**
+ * Kiest de naam van de JPEG voor een HEIC-upload en legt hem meteen vast met
+ * een leeg bestand. Zo kan een andere upload de naam tijdens het omrekenen niet
+ * nemen, en wordt een bestaand bestand nooit overschreven.
+ *
+ * @param string $heic
+ * @return string De bestandsnaam, of leeg als het niet lukt.
+ */
+function mm_kleurprofiel_jpg_naam( $heic ) {
+
+	$map  = dirname( $heic );
+	$stam = pathinfo( $heic, PATHINFO_FILENAME );
+
+	for ( $i = 0; $i < 20; $i++ ) {
+		// WordPress houdt foto.jpg bezet zolang foto.heic er staat, omdat het
+		// van HEIC zelf JPEG maakt. Hier is dat juist deze foto. De controle op
+		// andere bestanden en verkleinde versies blijft wel gelden.
+		add_filter( 'image_editor_output_format', 'mm_kleurprofiel_zonder_heic', PHP_INT_MAX );
+		$naam = wp_unique_filename( $map, $stam . ( $i ? '-' . $i : '' ) . '.jpg' );
+		remove_filter( 'image_editor_output_format', 'mm_kleurprofiel_zonder_heic', PHP_INT_MAX );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- 'x' maakt het bestand alleen als het nog niet bestaat, in één stap; WP_Filesystem kan dat niet.
+		$greep = @fopen( $map . '/' . $naam, 'x' );
+		if ( $greep ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Hoort bij de fopen hierboven.
+			fclose( $greep );
+			return $naam;
+		}
+	}
+	return '';
+}
+
+function mm_kleurprofiel_zonder_heic( $soorten ) {
+	return is_array( $soorten ) ? array_diff_key( $soorten, array_flip( array( 'image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence' ) ) ) : $soorten;
 }
 
 function mm_kleurprofiel_leest_heic( $type ) {
