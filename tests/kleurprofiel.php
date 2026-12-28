@@ -414,7 +414,31 @@ if ( ! extension_loaded( 'imagick' ) ) {
 	file_put_contents( $map . '/im.png', png_met( vlak( 20, 20, 200, 100, 50, 64 ), $p3 ) );
 	mm_kleurprofiel_met_imagick( $map . '/im.png', $map . '/im.png' );
 	$na = imagecreatefrompng( $map . '/im.png' );
+	// ImageMagick bewaart een plaatje met één kleur als png met palet, en dan
+	// geeft imagecolorat() het nummer in het palet in plaats van de kleur.
+	imagepalettetotruecolor( $na );
 	geval( 'Imagick: P3-png houdt transparantie', abs( ( imagecolorat( $na, 5, 5 ) >> 24 & 127 ) - 64 ) <= 1 && bijna( rgb( $na, 5, 5 ), $doel, 3 ), implode( ',', rgb( $na, 5, 5 ) ) );
+
+	// Te veel kleuren voor een palet, met verlopende transparantie.
+	$verloop = imagecreatetruecolor( 40, 40 );
+	imagealphablending( $verloop, false );
+	for ( $x = 0; $x < 40; $x++ ) {
+		for ( $y = 0; $y < 40; $y++ ) {
+			imagesetpixel( $verloop, $x, $y, imagecolorallocatealpha( $verloop, 100 + 2 * $x, 80 + 2 * $y, 90, 3 * $x ) );
+		}
+	}
+	file_put_contents( $map . '/im2.png', png_met( $verloop, $p3 ) );
+	mm_kleurprofiel_met_imagick( $map . '/im2.png', $map . '/im2.png' );
+	$na  = imagecreatefrompng( $map . '/im2.png' );
+	$mis = array();
+	foreach ( array( array( 0, 0 ), array( 10, 30 ), array( 20, 20 ), array( 39, 39 ) ) as $punt ) {
+		list( $x, $y ) = $punt;
+		$dekking       = imagecolorat( $na, $x, $y ) >> 24 & 127;
+		if ( abs( $dekking - 3 * $x ) > 1 || ! bijna( rgb( $na, $x, $y ), exact( array( 100 + 2 * $x, 80 + 2 * $y, 90 ) ), 3 ) ) {
+			$mis[] = "$x,$y: " . implode( ',', rgb( $na, $x, $y ) ) . " a$dekking";
+		}
+	}
+	geval( 'Imagick: P3-png met verloop in kleur en transparantie', imageistruecolor( $na ) && array() === $mis, implode( ' | ', $mis ) );
 }
 
 geval( 'geen tijdelijke bestanden achtergebleven', array() === glob( $map . '/mm-p3-*' ) );
