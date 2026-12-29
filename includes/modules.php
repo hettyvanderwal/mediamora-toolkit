@@ -377,6 +377,22 @@ function mm_toolkit_modules() {
 			'tabblad'         => 'koppelingen',
 			'onderhoud'       => false,
 		),
+		// Geen merkteken: losse code staat in Elementor Custom Code, ASE of Site
+		// Kit en verschilt per site. Het eigen scherm zoekt die op en meldt hem.
+		'cookie_toestemming' => array(
+			'naam'            => 'Cookies: video en Analytics na toestemming',
+			'uitleg'          => 'Werkt samen met CookieYes en heeft twee onderdelen die los aan en uit kunnen onder Instellingen > Cookies. Video: de Elementor-widgets Video (YouTube en Vimeo) en Video Playlist laden pas als de bezoeker alle cookies accepteert. Tot die tijd staat er een melding op het videovlak met een knop naar de cookie-instellingen. Google Analytics: plaatst de tag van Google Analytics 4 en wacht daarmee, als je dat wilt, op toestemming voor analytische cookies. De keuze valt in de browser, dus paginacache blijft werken. Waarschuwt voor losse code die hetzelfde doet. Bij aan- of uitzetten worden de caches geleegd.',
+			'bestand'         => 'cookie-toestemming.php',
+			'standaard'       => false,
+			'losse_mu'        => '',
+			'losse_plugin'    => '',
+			'merkteken'       => array(),
+			'scherm'          => 'options-general.php?page=mm-cookies',
+			'vereist'         => '',
+			'thema_merkteken' => '',
+			'tabblad'         => 'koppelingen',
+			'onderhoud'       => false,
+		),
 		// Op het tabblad Mediamora, maar bewust niet onder Onderhoudsklant: ook
 		// voor klanten zonder onderhoud. De losse versie bestaat uit closures,
 		// dus zonder merkteken; het bestand zelf is het teken.
