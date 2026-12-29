@@ -416,7 +416,8 @@ function mm_cookie_video_code( $los ) {
 
 	// :where() telt niet mee, dus een eigen afronding van de site wint altijd.
 	$css = ':where(.mm-cookie-wacht .elementor-widget-container,.mm-cookie-vlak,.mm-cookie-melding){border-radius:inherit}'
-		. '.mm-cookie-vlak{position:relative;display:grid!important;min-height:200px}'
+		. '.mm-cookie-vlak{position:relative;display:grid!important;width:100%;min-height:200px}'
+		. ':where(.mm-cookie-knop){border:0}'
 		. '.mm-cookie-vlak>*{grid-area:1/1;min-width:0}'
 		. '.mm-cookie-vlak>:not(.mm-cookie-melding),.mm-cookie-vlak>:not(.mm-cookie-melding) *{visibility:hidden!important}'
 		. '.mm-cookie-melding{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;box-sizing:border-box;width:100%;min-height:200px;padding:20px;background:' . $kleur . ';color:#fff;text-align:center;font-family:var(--e-global-typography-text-font-family,inherit);font-size:16px;line-height:1.5}'

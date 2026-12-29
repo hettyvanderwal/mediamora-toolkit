@@ -246,6 +246,11 @@ controleer( 'losse code: geen tweede melding', heeft( $uit, 'var los=true' ) );
 controleer( 'losse code: video blijft tegengehouden', heeft( $uit, 'data-mm-widget_type="video.default"' ) );
 
 controleer( 'standaardachtergrond is de tekstkleur van de kit', heeft( $uit, '--e-global-color-text' ) );
+// Een <button> heeft van de browser een rand. Met :where() wint een knoprand uit de kit.
+controleer( 'knop zonder standaardrand, kit mag winnen', heeft( $uit, ':where(.mm-cookie-knop){border:0}' ) );
+controleer( 'geen zwaardere regel voor de knoprand', preg_match( '~(?<!:where\()\.mm-cookie-knop[^{}]*\{[^}]*border~', $uit ), 0 );
+// Zonder width rekent de browser min-height via de beeldverhouding om naar een breedte.
+controleer( 'vlak nooit breder dan de widget', preg_match( '~\.mm-cookie-vlak\{[^}]*(?<![-a-z])width:100%~', $uit ), 1 );
 zet( array( 'video' => true, 'kleur' => '#123abc' ) );
 $uit = mm_cookie_pagina( pagina( youtube() ) );
 controleer( 'eigen achtergrondkleur', heeft( $uit, 'background:#123abc' ) );
