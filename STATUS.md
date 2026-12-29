@@ -4,7 +4,7 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-v1.41.0 op branch `dev-1.41.0`, PR open, nog niet mergen: nieuwe module Cookies: video en Analytics na toestemming (standaard uit). Getest op een echte site met CookieYes in cloud mode, een YouTube-video met afbeeldingsoverlay en losse code in Elementor Custom Code: vóór een keuze, na afwijzen, alleen analytisch, alles accepteren, Nederlands en Engels, ingelogd, uitgelogd en in de editor. De twee opmaakfouten daaruit (browserrand om de knop, vlak breder dan de widget op mobiel) zijn opgelost en lokaal nagemeten op 390 en 820px met YouTube, Vimeo en een playlist. Nog open op een echte site: Vimeo en LiteSpeed Cache.
+v1.41.0 op branch `dev-1.41.0`, PR open, nog niet mergen: nieuwe module Cookies: video en Analytics na toestemming (standaard uit). Getest op een echte site met CookieYes in cloud mode, een YouTube-video met afbeeldingsoverlay en losse code in Elementor Custom Code: vóór een keuze, na afwijzen, alleen analytisch, alles accepteren, Nederlands en Engels, ingelogd, uitgelogd en in de editor. De twee opmaakfouten daaruit (browserrand om de knop, vlak breder dan de widget op mobiel) zijn opgelost en nagemeten op een echte site, en lokaal ook met Vimeo, een playlist, de reset van Hello Elementor en een knoprand uit de kit. Nog open op een echte site: Vimeo en LiteSpeed Cache.
 
 Laatste release: v1.40.0 (28 december 2026): nieuwe module Kleurprofiel P3 naar sRGB, die foto's in Display P3 (iPhone) bij het uploaden omrekent naar sRGB, zodat ze niet fletser worden als EWWW de metadata verwijdert. Getest op een echte site met Imagick en EWWW. Nog niet getest: een echte HEIC van een iPhone, en een host helemaal zonder Imagick.
 
