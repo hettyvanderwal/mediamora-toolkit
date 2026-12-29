@@ -4,7 +4,7 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Niets.
+v1.41.0 op branch `dev-1.41.0`, PR open, nog niet mergen: nieuwe module Cookies: video en Analytics na toestemming (standaard uit). Getest op een lokale WordPress met Elementor 4.4, Elementor Pro 4.3 en CookieYes 3.6 zonder cloudkoppeling. Nog te testen op een echte site: CookieYes in cloud mode, LiteSpeed Cache, en de losse code die nu op sites staat.
 
 Laatste release: v1.40.0 (28 december 2026): nieuwe module Kleurprofiel P3 naar sRGB, die foto's in Display P3 (iPhone) bij het uploaden omrekent naar sRGB, zodat ze niet fletser worden als EWWW de metadata verwijdert. Getest op een echte site met Imagick en EWWW. Nog niet getest: een echte HEIC van een iPhone, en een host helemaal zonder Imagick.
 
@@ -12,10 +12,11 @@ v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
-2. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
-3. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
-4. Op een site waar de twijfelmail aan staat in de gaten houden of berichten met het sjabloon "Hi {Domein} {Extensie} team" nu met reden `noemt eigen domeinnaam` in de log komen, en of er geen echte berichten onterecht tussen zitten.
+1. v1.41.0 testen op een echte site (vóór een keuze, na afwijzen, na accepteren, ingelogd en uitgelogd). Daarna mergen en releasen.
+2. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
+3. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
+4. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
+5. Op een site waar de twijfelmail aan staat in de gaten houden of berichten met het sjabloon "Hi {Domein} {Extensie} team" nu met reden `noemt eigen domeinnaam` in de log komen, en of er geen echte berichten onterecht tussen zitten.
 
 ## Gepland
 
@@ -32,7 +33,7 @@ Deze staan niet opnieuw ter discussie.
 - Geen modules voor één klant.
 - Geen automatische updates en geen versierapportage per site.
 - Testen op een echte site, geen aparte testsite.
-- `elementor_versie`, `schema_basis`, `template_css` en `kleurprofiel` staan standaard aan; `font_preload` en `rest_users` standaard uit (`rest_users` alleen aan op webshops).
+- `elementor_versie`, `schema_basis`, `template_css` en `kleurprofiel` staan standaard aan; `font_preload` en `rest_users` standaard uit (`rest_users` alleen aan op webshops), net als `cookie_toestemming`.
 - Preview-link hoort uit op live sites.
 - Handmatig installeren altijd met de releasebijlage `mediamora-toolkit.zip`, niet met "Source code".
 
@@ -40,4 +41,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 28 december 2026, Claude Code (v1.40.0)
+Laatst bijgewerkt: 29 december 2026, Claude Code (v1.41.0 in PR)

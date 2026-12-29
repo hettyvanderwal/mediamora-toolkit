@@ -29,6 +29,7 @@ De vaste Mediamora-onderdelen in één WordPress-plugin. Elk onderdeel is een mo
 | Afsluiten op einddatum | Mediamora | uit, aanzetten bij een opgezegd onderhoudspakket, ook zonder Onderhoudsklant | nieuw |
 | E-mailadressen afschermen | Beveiliging | uit, per site aanzetten | Email Address Obfuscator van ASE en losse code in `functions.php` |
 | Formulieren: nieuwsbrief alleen bij vinkje | Koppelingen | uit, alleen met Elementor Pro | losse code in `functions.php` |
+| Cookies: video en Analytics na toestemming | Koppelingen | uit, per site aanzetten en instellen | losse code in Elementor Custom Code of ASE (`mm-yt-melding`, Analytics na toestemming) |
 
 ## Tabbladen en Onderhoudsklant
 
@@ -243,6 +244,53 @@ Op het auteursarchief van de gebruiker is de Person van Rank Math de `mainEntity
 ### Omzetten van 1.20 t/m 1.23
 
 Tot 1.23 stond er in `mm_schema_persoon` één persoon met platte velden (`naam`, `opleiding_naam`, `opleiding_url`, `lid_naam`, `lid_url` en dergelijke). De module leest dat formaat nog steeds en zet het bij het lezen om: één persoon, waarbij opleiding en lidmaatschap de eerste regel van Opleidingen en Lid van worden (ook een losse URL zonder naam blijft bewaard). De uitvoer blijft daarmee letterlijk gelijk aan die van 1.23 zolang er niets nieuws is ingevuld; `tests/schema-persoon.php` vergelijkt dat met de uitvoer van 1.23.0. In het nieuwe formaat opgeslagen wordt pas bij Gegevens opslaan, zodat terug naar 1.23 tot dat moment zonder verlies kan. Na opslaan leest 1.23 de gegevens niet meer.
+
+## Cookies: video en Analytics na toestemming
+
+Werkt samen met CookieYes (plugin `cookie-law-info`) en heeft twee onderdelen die los aan en uit kunnen onder **Instellingen > Cookies**. Na het aanzetten van de module staan beide onderdelen nog uit.
+
+De beslissing valt altijd in de browser, op basis van de cookie `cookieyes-consent` en het event `cookieyes_consent_update`. De HTML is voor iedereen gelijk, dus paginacache blijft werken. Dat event kan komen voordat de cookie is opgeslagen; daarom telt eerst `e.detail.accepted` en pas daarna de cookie.
+
+### Video
+
+- Geldt voor de Elementor-widgets Video (YouTube en Vimeo) en Video Playlist met minstens één video van YouTube of Vimeo, ook in popups en Theme Builder-templates. Eigen video's, Dailymotion en VideoPress blijven zoals ze zijn.
+- De video laadt pas als alle categorieën `functional`, `analytics`, `performance` en `advertisement` die in de cookie staan op `yes` staan. Welke categorie CookieYes voor een videodienst vraagt, verschilt per site. Staat geen van de vier in de cookie, dan blijft de video dicht.
+- Tot die tijd staat er een melding op het videovlak met een knop die het voorkeurenscherm opent (`window.revisitCkyConsent()`). De bediening eronder is onzichtbaar en niet met het toetsenbord te bereiken. Na volledige toestemming herlaadt de pagina, zodra de cookie er staat.
+- Aanpak: een outputbuffer past de uiteindelijke HTML aan, zoals bij E-mailadressen afschermen. Hooks op widgets draaien niet bij een widget uit `_elementor_element_cache`; de buffer ziet altijd wat er echt naar de browser gaat.
+  - `data-widget_type` wordt `mm-cookie-wacht`, met de echte waarde in `data-mm-widget_type`. Elementor kiest de handler op dat attribuut, dus de handler van de video start niet, met of zonder overlay, lazy load of autoplay. `data-settings` blijft staan, zodat animaties blijven werken.
+  - Adressen van YouTube en Vimeo binnen de widget (`src`, `data-src` en varianten van lazy loaders) krijgen `data-mm-` ervoor. Dat geldt ook voor de thumbnails van een playlist, die van `img.youtube.com` komen.
+  - De lightbox opent buiten de handler om, dus `data-elementor-lightbox`, `data-elementor-open-lightbox` en `data-e-action-hash` gaan ook opzij.
+  - Het script voor `</body>` zet bij toestemming alles terug voordat Elementor start (`jQuery.ready`), en ook bij widgets die later op de pagina komen.
+- Teksten op basis van `<html lang>`: Engels, en anders Nederlands. Aan te passen met een filter; de sleutel is de taalcode, `anders` geldt voor de rest:
+
+```php
+add_filter( 'mm_cookie_video_teksten', function ( $teksten ) {
+	$teksten['de'] = array( 'Akzeptieren Sie die Cookies, um dieses Video anzusehen.', 'Cookie-Einstellungen' );
+	return $teksten;
+} );
+```
+
+- Opmaak: de knop heeft de class `elementor-button`. De achtergrond is de tekstkleur van de kit (`--e-global-color-text`) of een eigen kleur uit het scherm, met witte tekst. Minimaal 200 px hoog; afgeronde hoeken en beeldverhouding van de widget blijven.
+- CSS en script staan alleen op pagina's met zo'n widget in de uitvoer. Een popup die op elke pagina klaarstaat, telt op elke pagina mee.
+- Staat er losse code met `mm-yt-melding` op de pagina, dan plaatst de module bij YouTube geen tweede melding. De video blijft wel tegengehouden.
+- Zonder CookieYes doet dit onderdeel niets en werken de video's gewoon.
+- Valt er niet onder: achtergrondvideo's van containers, video's in carrousels, een knop met de lightbox-actie, het YouTube-element van Elementor 4 (`e-youtube`), een ingesloten video buiten deze widgets, en HTML die Elementor later via REST ophaalt, zoals een Loop Grid met filter.
+
+### Google Analytics
+
+- Alleen Google Analytics 4. Het meet-ID moet `G-` met hoofdletters en cijfers zijn.
+- Vinkje **Wachten op toestemming** (standaard aan): `gtag/js` laadt pas als `analytics` op `yes` staat. Op de pagina waarop iemand accepteert gaat meteen één `page_view` weg. Staat daar ook een tegengehouden video en herlaadt de pagina, dan telt alleen de weergave na het herladen.
+- CookieYes houdt scripts van Google tegen zolang zijn eigen keuze niet is opgeslagen. De module wacht daarom na het event hooguit een seconde op de cookie.
+- Geen `data-cookieyes`: CookieYes zet bij accepteren alleen een `src` terug, waardoor een inline loader nooit start.
+- Vinkje uit: de gewone gtag in de head.
+- Vinkje aan zonder CookieYes: Analytics laadt nooit, met een melding in het scherm en in de moduletabel.
+- Staat er al een script met hetzelfde meet-ID op de pagina, ook uitgesteld of als losse wachtcode, dan voegt de module niets toe.
+
+### Losse code en caches
+
+- Het scherm waarschuwt, met titel en bewerklink, voor gepubliceerde Elementor Custom Code en actieve head-, body- en footercode in ASE met `googletagmanager.com`, `cookieyes_consent_update` of `mm-yt-melding`, en voor Site Kit als dat de Analytics-tag plaatst. Er wordt niets gewijzigd.
+- Inline scripts hebben `data-no-defer="1"` en `data-no-optimize="1"`. Niets in wp-admin, de Elementor-editor, de preview van Elementor en het voorbeeld van een concept.
+- Opslag: `mm_cookie_toestemming` (instellingen) en `mm_toolkit_cookie_toestemming_stand` (wat er nu werkt). Verandert die stand, ook door CookieYes aan of uit te zetten, dan wordt de LiteSpeed-cache geleegd, en bij het aan- of uitgaan van Video ook de element cache van Elementor.
 
 ## Instagram-feed
 
@@ -719,15 +767,24 @@ mediamora_toolkit => array(
 
 ## Deactiveren en verwijderen
 
-Deactiveren haalt alleen de cron-events (ook die van AI-bots voor het opschonen en het ophalen van de IP-lijsten, Verweesde meta opruimen, de Instagram-feed, Tijdelijke accounts, Afsluiten op einddatum, de formuliertest en de dagelijkse opschoning van de anti-spamlogs) en de blokken van de toolkit uit `.htaccess` weg, en leegt de element cache van Elementor en de LiteSpeed-cache als Afbeeldingstitels verbergen aan stond, en de LiteSpeed-cache als E-mailadressen afschermen aan stond. Instellingen en logs blijven staan.
+Deactiveren haalt alleen de cron-events (ook die van AI-bots voor het opschonen en het ophalen van de IP-lijsten, Verweesde meta opruimen, de Instagram-feed, Tijdelijke accounts, Afsluiten op einddatum, de formuliertest en de dagelijkse opschoning van de anti-spamlogs) en de blokken van de toolkit uit `.htaccess` weg, en leegt de element cache van Elementor en de LiteSpeed-cache als Afbeeldingstitels verbergen aan stond, en de LiteSpeed-cache als E-mailadressen afschermen aan stond. Werkte er een onderdeel van Cookies: video en Analytics na toestemming, dan gaan die caches ook leeg (de element cache alleen bij Video). Instellingen en logs blijven staan.
 
 Een module uitvinken ruimt alleen op wat zonder de module blijft doorlopen: de cron-events, bij Preview-link de sleutel `mm_preview_key` (alle links vervallen) en bij Afbeeldingstitels verbergen en E-mailadressen afschermen de caches. Gedeelde gegevens blijven staan zolang de losse versie van die module nog op de site staat, actief of niet.
 
-Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit en de modules (ook `mm_toolkit_onderhoudsklant`), de cron-events, de alt-tekstkenmerken (`_mm_alt_*`, de alt-teksten zelf blijven staan), de productmeta van Herroepingsrecht (`_mm_withdrawal_type` en het oude vinkje `_mm_withdrawal_waiver_applies`; de teksten `_mm_withdrawal_waiver` en `_mm_service_consent` op bestellingen blijven altijd staan, dat is het bewijs van de instemming), de opties van Verweesde meta opruimen, de opties en de fotomap `uploads/mediamora-instagram` van de Instagram-feed, de mailinstelling van Tijdelijke accounts, de stand van Afbeeldingstitels verbergen, van E-mailadressen afschermen en van Elementor-templates: CSS vooraan, het cacheversienummer, de laatste status en de transients van Elementor-templates: CSS vooraan (`mm_template_css_*`), de laatste status van Kleurprofiel P3 naar sRGB (`mm_kleurprofiel_laatste`) en de meta `_mm_p3_bezig`, de gegevens van Persoon in schema (`mm_schema_persoon`, `mm_schema_persoon_bezet`), de einddatum en voortgang van Afsluiten op einddatum (`mm_einddatum`, `mm_einddatum_stand`), de teller, het log, de openstaande storing en de laatste geslaagde mail van de Formuliermonitor (`mm_monitor_teller`, `mm_monitor_log`, `mm_monitor_storing`, `mm_monitor_laatst_gelukt`), de laatste ronde, de maand en de pogingen van de formuliertest (`mm_formuliertest_laatste`, `mm_formuliertest_maand`, `mm_formuliertest_slot`, `mm_formuliertest_pogingen`; altijd, want de losse Formuliermonitor kent die niet), de meldingen van Formulieren: nieuwsbrief alleen bij vinkje (`mm_nieuwsbrief_vinkje_meldingen`; de veld-ID's staan in de formulieren zelf en blijven daar staan), de IP-lijsten, de logs met controle en de DNS-cache van AI-bots (`mm_aibots_iplijsten`, `mm_aibots_crawl_*`, de transients `mm_aibots_ip_*` en `mm_aibots_dns_teller`; altijd, want de losse AI-bots kent die niet), de `.htaccess`-blokken en de logmap van de anti-spam met de inzendingen erin. Kan de logmap niet worden weggehaald, dan blijft de optie `mediamora_antispam_log_dir` staan, zodat te vinden is waar hij staat. Staat de losse versie van een module nog op de site, als plugin of mu-plugin en actief of niet, dan blijft alles van die module staan, want de losse versie gebruikt dezelfde gegevens. Dat werkt ook met `wp plugin uninstall --deactivate`, waarbij de toolkit in hetzelfde verzoek nog geladen is.
+Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit en de modules (ook `mm_toolkit_onderhoudsklant`), de cron-events, de alt-tekstkenmerken (`_mm_alt_*`, de alt-teksten zelf blijven staan), de productmeta van Herroepingsrecht (`_mm_withdrawal_type` en het oude vinkje `_mm_withdrawal_waiver_applies`; de teksten `_mm_withdrawal_waiver` en `_mm_service_consent` op bestellingen blijven altijd staan, dat is het bewijs van de instemming), de opties van Verweesde meta opruimen, de opties en de fotomap `uploads/mediamora-instagram` van de Instagram-feed, de instellingen en de stand van Cookies: video en Analytics na toestemming, de mailinstelling van Tijdelijke accounts, de stand van Afbeeldingstitels verbergen, van E-mailadressen afschermen en van Elementor-templates: CSS vooraan, het cacheversienummer, de laatste status en de transients van Elementor-templates: CSS vooraan (`mm_template_css_*`), de laatste status van Kleurprofiel P3 naar sRGB (`mm_kleurprofiel_laatste`) en de meta `_mm_p3_bezig`, de gegevens van Persoon in schema (`mm_schema_persoon`, `mm_schema_persoon_bezet`), de einddatum en voortgang van Afsluiten op einddatum (`mm_einddatum`, `mm_einddatum_stand`), de teller, het log, de openstaande storing en de laatste geslaagde mail van de Formuliermonitor (`mm_monitor_teller`, `mm_monitor_log`, `mm_monitor_storing`, `mm_monitor_laatst_gelukt`), de laatste ronde, de maand en de pogingen van de formuliertest (`mm_formuliertest_laatste`, `mm_formuliertest_maand`, `mm_formuliertest_slot`, `mm_formuliertest_pogingen`; altijd, want de losse Formuliermonitor kent die niet), de meldingen van Formulieren: nieuwsbrief alleen bij vinkje (`mm_nieuwsbrief_vinkje_meldingen`; de veld-ID's staan in de formulieren zelf en blijven daar staan), de IP-lijsten, de logs met controle en de DNS-cache van AI-bots (`mm_aibots_iplijsten`, `mm_aibots_crawl_*`, de transients `mm_aibots_ip_*` en `mm_aibots_dns_teller`; altijd, want de losse AI-bots kent die niet), de `.htaccess`-blokken en de logmap van de anti-spam met de inzendingen erin. Kan de logmap niet worden weggehaald, dan blijft de optie `mediamora_antispam_log_dir` staan, zodat te vinden is waar hij staat. Staat de losse versie van een module nog op de site, als plugin of mu-plugin en actief of niet, dan blijft alles van die module staan, want de losse versie gebruikt dezelfde gegevens. Dat werkt ook met `wp plugin uninstall --deactivate`, waarbij de toolkit in hetzelfde verzoek nog geladen is.
 
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts. Ook `_mm_p3_omgezet` op bijlagen blijft staan: die bestanden zijn blijvend omgerekend.
 
 ## Wijzigingen
+
+### 1.41.0
+
+- Nieuwe module Cookies: video en Analytics na toestemming (`cookie_toestemming`) op het tabblad Koppelingen, **standaard uit**, met een eigen scherm onder Instellingen > Cookies. Werkt samen met CookieYes. Zie "Cookies: video en Analytics na toestemming".
+- Onderdeel Video: de Elementor-widgets Video (YouTube en Vimeo) en Video Playlist laden pas na volledige toestemming, met tot die tijd een melding en een knop naar de cookie-instellingen. Ook de lightbox en de thumbnails van een playlist worden tegengehouden.
+- Onderdeel Google Analytics: plaatst de tag van Google Analytics 4, meteen of pas na toestemming.
+- Het scherm waarschuwt voor losse code in Elementor Custom Code, ASE en Site Kit. Staat hetzelfde meet-ID al op de pagina, dan laadt de module het niet nog een keer.
+- Bij aan- en uitzetten worden de LiteSpeed-cache en, bij Video, de element cache van Elementor geleegd. `uninstall.php` ruimt de opties op.
+- Testgevallen in `tests/cookie-toestemming.php` en `tests/cookie-toestemming-toolkit.php`.
 
 ### 1.40.0
 
@@ -1057,7 +1114,7 @@ Fixes uit de tweede codereview.
 
 ## Release maken
 
-Eerst de testgevallen draaien (`php tests/anti-spam-links.php`, `php tests/anti-spam-rapport.php`, `php tests/anti-spam-uitzonderingen.php`, `php tests/anti-spam-naamvelden.php`, `php tests/anti-spam-postcode.php`, `php tests/anti-spam-referrer.php`, `php tests/anti-spam-eigen-domein.php`, `php tests/tijdelijke-accounts.php`, `php tests/tijdelijke-accounts-toolkit.php`, `php tests/afbeeldingstitels.php`, `php tests/afbeeldingstitels-toolkit.php`, `php tests/schema-persoon.php`, `php tests/ai-bots-bezoek.php`, `php tests/ai-bots-controle.php`, `php tests/font-preload.php`, `php tests/font-preload-toolkit.php` `php tests/einddatum.php`, `php tests/email-afschermen.php`, `php tests/nieuwsbrief-vinkje.php`, `php tests/kleurprofiel.php` en `php tests/formuliermonitor-hersteld.php`) en `php -l` op alle bestanden.
+Eerst de testgevallen draaien (`php tests/anti-spam-links.php`, `php tests/anti-spam-rapport.php`, `php tests/anti-spam-uitzonderingen.php`, `php tests/anti-spam-naamvelden.php`, `php tests/anti-spam-postcode.php`, `php tests/anti-spam-referrer.php`, `php tests/anti-spam-eigen-domein.php`, `php tests/tijdelijke-accounts.php`, `php tests/tijdelijke-accounts-toolkit.php`, `php tests/afbeeldingstitels.php`, `php tests/afbeeldingstitels-toolkit.php`, `php tests/schema-persoon.php`, `php tests/ai-bots-bezoek.php`, `php tests/ai-bots-controle.php`, `php tests/font-preload.php`, `php tests/font-preload-toolkit.php` `php tests/einddatum.php`, `php tests/email-afschermen.php`, `php tests/nieuwsbrief-vinkje.php`, `php tests/kleurprofiel.php`, `php tests/cookie-toestemming.php`, `php tests/cookie-toestemming-toolkit.php` en `php tests/formuliermonitor-hersteld.php`) en `php -l` op alle bestanden.
 
 1. Versie ophogen op twee plekken in `mediamora-toolkit.php`: `Version:` in de kop en `MM_TOOLKIT_VERSIE`. Of een update wordt aangeboden hangt alleen af van `Version:` in de kop; de constante wordt gelijk gehouden voor de rest, zoals de mailheader van de Formuliermonitor.
 2. Bestanden uploaden naar de repo.

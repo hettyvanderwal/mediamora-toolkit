@@ -216,6 +216,10 @@ function mm_toolkit_uninstall_site( $los ) {
 		mm_toolkit_uninstall_logmap_weg( trailingslashit( $mm_ig_uploads['basedir'] ) . 'mediamora-instagram' );
 	}
 
+	// Cookies: video en Analytics: geen losse versie, dus altijd opruimen.
+	delete_option( 'mm_cookie_toestemming' );
+	delete_option( 'mm_toolkit_cookie_toestemming_stand' );
+
 	// Alleen de instellingen en de productmeta (de soort, en het vinkje van
 	// 1.6.0). _mm_withdrawal_waiver en _mm_service_consent op bestellingen
 	// blijven altijd staan: dat is het bewijs van de instemming.
