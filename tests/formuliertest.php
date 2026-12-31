@@ -734,7 +734,8 @@ klopt( $GLOBALS['nep_filters'], array(), '5: submit_actions, actions_before, new
 klopt( $GLOBALS['nep_handler_constructor'], false, '5: Ajax_Handler zonder constructor, dus geen ajax-acties erbij' );
 klopt( $_POST, $post_voor, '5: $_POST teruggezet' );
 klopt( $GLOBALS['nep_elementor']->db->huidig, array(), '5: Elementor terug op de eigen post' );
-klopt( has_filter( 'pre_wp_mail' ) || has_filter( 'wp_mail' ) || has_filter( 'phpmailer_init' ), false, '5: onderscheppen staat na de ronde uit' );
+klopt( has_filter( 'pre_wp_mail' ) || has_filter( 'phpmailer_init' ), false, '5: onderscheppen staat na de ronde uit' );
+klopt( array_merge( ...array_values( $GLOBALS['hooks']['wp_mail'] ) ), array( 'mm_monitor_wis_smtp_fout' ), '5: op wp_mail alleen nog de Formuliermonitor zelf' );
 klopt( mm_formuliertest_bezig(), false, '5: test niet meer bezig' );
 
 // Precies één mail de deur uit: de mailroute.
