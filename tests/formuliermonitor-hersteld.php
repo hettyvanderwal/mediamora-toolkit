@@ -1,8 +1,9 @@
 <?php
 /**
  * Mediamora Toolkit, testgevallen voor de Formuliermonitor: de melding
- * "hersteld", het tijdstip van de laatste geslaagde mail en de status voor
- * de sync met MainWP.
+ * "hersteld", het tijdstip van de laatste geslaagde mail, het verschil
+ * tussen een geweigerd bericht en een storing, het formulier in de melding
+ * en de status voor de sync met MainWP.
  *
  * Draait los van WordPress, alleen vanaf de opdrachtregel:
  *   php tests/formuliermonitor-hersteld.php
@@ -65,6 +66,8 @@ define( 'MAINWP_CHILD_FILE', __FILE__ );
 $GLOBALS['hooks']     = array();
 $GLOBALS['opties']    = array();
 $GLOBALS['schrijven'] = array(); // optienaam => aantal keer weggeschreven
+$GLOBALS['gewist']    = array(); // namen van weggehaalde opties
+$GLOBALS['post']      = null;    // de pagina van het formulier
 
 function add_action( $hook, $callback, $prioriteit = 10, $args = 1 ) {
 	$GLOBALS['hooks'][ $hook ][] = $callback;
@@ -77,6 +80,11 @@ function apply_filters( $hook, $waarde, ...$rest ) {
 		$waarde = $callback( $waarde, ...$rest );
 	}
 	return $waarde;
+}
+function do_action( $hook, ...$args ) {
+	foreach ( $GLOBALS['hooks'][ $hook ] ?? array() as $callback ) {
+		$callback( ...$args );
+	}
 }
 function get_option( $naam, $standaard = false ) {
 	return array_key_exists( $naam, $GLOBALS['opties'] ) ? $GLOBALS['opties'][ $naam ] : $standaard;
@@ -91,6 +99,7 @@ function delete_option( $naam ) {
 		return false;
 	}
 	unset( $GLOBALS['opties'][ $naam ] );
+	$GLOBALS['gewist'][] = $naam;
 	return true;
 }
 function current_time( $formaat ) {
@@ -113,6 +122,29 @@ function wp_parse_url( $url, $deel = -1 ) {
 }
 function is_wp_error( $ding ) {
 	return $ding instanceof WP_Error;
+}
+
+function wp_strip_all_tags( $tekst ) {
+	return trim( strip_tags( $tekst ) );
+}
+function wp_check_invalid_utf8( $tekst, $strip = false ) {
+	if ( 1 === preg_match( '//u', $tekst ) ) {
+		return $tekst;
+	}
+	return $strip ? (string) iconv( 'UTF-8', 'UTF-8//IGNORE', $tekst ) : '';
+}
+function admin_url( $pad = '' ) {
+	return 'https://www.voorbeeld.nl/wp-admin/' . $pad;
+}
+function get_post() {
+	return $GLOBALS['post'];
+}
+
+class WP_Post {
+	public $post_title;
+	public function __construct( $titel ) {
+		$this->post_title = $titel;
+	}
 }
 
 class WP_Error {
@@ -195,6 +227,8 @@ function mails() {
 function opnieuw() {
 	$GLOBALS['opties']    = array();
 	$GLOBALS['schrijven'] = array();
+	$GLOBALS['gewist']    = array();
+	$GLOBALS['phpmailer'] = null;
 	array_map( 'unlink', glob( $GLOBALS['map'] . '/*' ) );
 }
 
@@ -203,6 +237,69 @@ function storingsfout() {
 		new WP_Error( 'wp_mail_failed', 'SMTP Error: The following recipients failed: jan.jansen@voorbeeld.nl', array( 'to' => array( 'Jan <jan.jansen@voorbeeld.nl>' ) ) )
 	);
 }
+
+/**
+ * PHPMailer en zijn SMTP-klasse, met alleen wat de monitor leest. Net als in
+ * het echt blijft de laatste fout staan tot een volgend SMTP-commando.
+ */
+class Nep_SMTP {
+	public $fout = array( 'error' => '', 'detail' => '', 'smtp_code' => '', 'smtp_code_ex' => '' );
+	public function getError() {
+		return $this->fout;
+	}
+	public function turn() {
+		$this->fout = array( 'error' => 'The SMTP TURN command is not implemented', 'detail' => '', 'smtp_code' => '', 'smtp_code_ex' => '' );
+		return false;
+	}
+}
+class Nep_PHPMailer {
+	public $Mailer = 'smtp';
+	public $smtp;
+	public function __construct() {
+		$this->smtp = new Nep_SMTP();
+	}
+	public function getSMTPInstance() {
+		return $this->smtp;
+	}
+}
+
+/**
+ * Eén mail via wp_mail(), vanaf het filter wp_mail tot de actie erna.
+ *
+ * @param array|null $antwoord De SMTP-fout: error, detail, smtp_code en
+ *                             smtp_code_ex. Null: mislukt zonder SMTP-contact.
+ *                             True: gelukt.
+ */
+function stuur( $antwoord, $melding = 'SMTP-fout: data niet geaccepteerd.' ) {
+	if ( ! is_object( $GLOBALS['phpmailer'] ) ) {
+		$GLOBALS['phpmailer'] = new Nep_PHPMailer();
+	}
+	apply_filters( 'wp_mail', array( 'to' => 'jan.jansen@voorbeeld.nl', 'subject' => 'Aanvraag van Piet Puk' ) );
+	if ( true === $antwoord ) {
+		$GLOBALS['phpmailer']->smtp->fout = array( 'error' => '', 'detail' => '', 'smtp_code' => '', 'smtp_code_ex' => '' );
+		do_action( 'wp_mail_succeeded', array() );
+		return;
+	}
+	if ( null !== $antwoord ) {
+		$GLOBALS['phpmailer']->smtp->fout = array_combine( array( 'error', 'detail', 'smtp_code', 'smtp_code_ex' ), $antwoord );
+	}
+	do_action( 'wp_mail_failed', new WP_Error( 'wp_mail_failed', $melding, array( 'to' => array( 'jan.jansen@voorbeeld.nl' ), 'subject' => 'Aanvraag van Piet Puk' ) ) );
+}
+
+function bevat( $tekst, $stuk ) {
+	return false !== strpos( (string) $tekst, $stuk );
+}
+function logregel( $nummer = 0 ) {
+	return get_option( MM_MONITOR_OPTIE_LOG, array() )[ $nummer ] ?? array();
+}
+
+// Een 5xx na de inhoud van het bericht, en andere antwoorden.
+$geweigerd  = array( 'DATA END command failed', "Message rejected as spam\r\n", 550, '5.7.1' );
+$tijdelijk  = array( 'DATA END command failed', 'Try again later', 451, '4.7.1' );
+$verbinding = array( 'Failed to connect to server', '', '111', 'Connection refused' );
+$login      = array( 'Password command failed', 'Authentication failed', 535, '5.7.8' );
+
+$onderwerp_geweigerd = '[Formuliermonitor] voorbeeld.nl: bericht geweigerd';
 
 $hersteld = '[Formuliermonitor] voorbeeld.nl: hersteld';
 
@@ -227,9 +324,12 @@ klopt( count( $mails ), 2, '1: storingsmelding en één herstelmelding' );
 klopt( array_column( $mails, 'onderwerp' ), array( '[Formuliermonitor] voorbeeld.nl', $hersteld ), '1: onderwerpen' );
 klopt( array_column( $mails, 'status' ), array( 'storing', 'hersteld' ), '1: kop X-Mediamora-Status' );
 klopt( array_column( $mails, 'monitor' ), array( '1', '1' ), '1: kop X-Mediamora-Monitor op allebei' );
-klopt( false !== strpos( $mails[1]['tekst'] ?? '', 'Duur:     2 uur en 5 minuten' ), true, '1: duur in de herstelmelding' );
+klopt( bevat( $mails[1]['tekst'] ?? '', 'Duur' ), false, '1: geen duur meer in de herstelmelding' );
+klopt( 1 === preg_match( '/^Laatste fout: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/m', $mails[1]['tekst'] ?? '' ), true, '1: laatste fout in de herstelmelding' );
+klopt( 1 === preg_match( '/^Eerste gelukte mail daarna: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(Europe\/Amsterdam\)$/m', $mails[1]['tekst'] ?? '' ), true, '1: eerste gelukte mail in de herstelmelding' );
+klopt( bevat( $mails[1]['tekst'] ?? '', 'is geen mail verstuurd' ) && bevat( $mails[1]['tekst'] ?? '', 'onbekend wanneer het precies weer werkte' ), true, '1: onbekend wanneer het weer werkte' );
 klopt( false !== strpos( $mails[1]['tekst'] ?? '', 'Aantal fouten: 2' ), true, '1: aantal fouten in de herstelmelding' );
-klopt( false !== strpos( $mails[1]['tekst'] ?? '', 'Storing sinds: ' . date( 'Y-m-d H:i', time() - 7510 ) ), true, '1: sinds in de herstelmelding' );
+klopt( false !== strpos( $mails[1]['tekst'] ?? '', 'Eerste fout: ' . date( 'Y-m-d H:i', time() - 7510 ) ), true, '1: eerste fout in de herstelmelding' );
 klopt( get_option( MM_MONITOR_OPTIE_STORING, 'weg' ), 'weg', '1: storing gesloten' );
 klopt( false !== strpos( $mails[0]['tekst'] ?? '', 'jan.jansen' ), false, '1: geen volledig adres in de storingsmelding' );
 
@@ -319,7 +419,9 @@ klopt( array( $status['testinzending']['laatste_ronde'], $status['testinzending'
 klopt( array_keys( $monitor ), array( 'aan', 'storing', 'laatste_fout', 'laatste_geslaagde_mail', 'log' ), '6: sleutels formuliermonitor' );
 klopt( $monitor['storing'], null, '6: geen storing na herstel' );
 klopt( count( $monitor['log'] ), 2, '6: logregels' );
-klopt( array_keys( $monitor['log'][0] ), array( 'tijd', 'code', 'melding', 'ontvanger' ), '6: velden per logregel' );
+klopt( array_keys( $monitor['log'][0] ), array( 'tijd', 'code', 'melding', 'ontvanger', 'soort', 'smtp_code' ), '6: velden per logregel' );
+klopt( array( $monitor['log'][0]['soort'], $monitor['log'][0]['smtp_code'] ), array( 'storing', null ), '6: soort en code van een fout zonder SMTP' );
+klopt( array( $monitor['log'][1]['soort'], $monitor['log'][1]['smtp_code'] ), array( null, null ), '6: oude logregel zonder soort en code' );
 klopt( $monitor['laatste_fout'], $monitor['log'][0]['tijd'], '6: laatste fout is de nieuwste logregel' );
 klopt( $monitor['log'][1]['tijd'], '2025-03-01T10:00:00+01:00', '6: tijd met tijdzone' );
 klopt( 1 === preg_match( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/', (string) $monitor['laatste_geslaagde_mail'] ), true, '6: laatste geslaagde mail als ISO 8601' );
@@ -331,6 +433,260 @@ storingsfout();
 $monitor = apply_filters( 'mainwp_site_sync_others_data', array(), array( 'mediamora_toolkit' => 1 ) )['mediamora_toolkit']['formuliermonitor'];
 klopt( array_keys( (array) $monitor['storing'] ), array( 'sinds', 'fouten', 'gemeld' ), '6: openstaande storing' );
 klopt( array( $monitor['storing']['fouten'], $monitor['storing']['gemeld'] ), array( 1, false ), '6: storing met aantal en gemeld' );
+
+// 7. 5xx na de inhoud: alleen dit bericht is geweigerd, geen storing.
+opnieuw();
+stuur( $geweigerd );
+$mails = mails();
+klopt( get_option( MM_MONITOR_OPTIE_STORING, 'weg' ), 'weg', '7: 5xx op DATA END opent geen storing' );
+klopt( array_column( $mails, 'onderwerp' ), array( $onderwerp_geweigerd ), '7: onderwerp' );
+klopt( array( $mails[0]['status'] ?? '', $mails[0]['monitor'] ?? '' ), array( 'geweigerd', '1' ), '7: koppen' );
+klopt( bevat( $mails[0]['tekst'] ?? '', 'SMTP-code: 550' ), true, '7: code in de melding' );
+klopt( bevat( $mails[0]['tekst'] ?? '', '5.7.1 Message rejected as spam' ), true, '7: reden in de melding' );
+klopt( bevat( $mails[0]['tekst'] ?? '', 'De verbinding met de mailserver werkte wel' ) && bevat( $mails[0]['tekst'] ?? '', 'De ontvanger heeft dit bericht niet gekregen' ), true, '7: uitleg in gewone taal' );
+klopt( bevat( $mails[0]['tekst'] ?? '', 'jan.jansen' ) || bevat( $mails[0]['tekst'] ?? '', 'Piet' ), false, '7: geen adres en geen onderwerp' );
+klopt( array( logregel()['soort'] ?? '', logregel()['smtp_code'] ?? '', logregel()['smtp_detail'] ?? '' ), array( 'geweigerd', 550, '5.7.1 Message rejected as spam' ), '7: logregel' );
+$sync = mm_monitor_sync_status();
+klopt( array( $sync['storing'], $sync['log'][0]['soort'], $sync['log'][0]['smtp_code'] ), array( null, 'geweigerd', 550 ), '7: sync, storing blijft null' );
+klopt( array_key_exists( 'smtp_detail', $sync['log'][0] ), false, '7: reden van de server niet in de sync' );
+stuur( true );
+klopt( count( mails() ), 1, '7: geen herstelmelding na een geweigerd bericht' );
+
+// 8. Al het andere is een storing.
+foreach ( array(
+	'4xx op DATA END'            => array( $tijdelijk, 451 ),
+	'mislukte verbinding'        => array( $verbinding, null ),
+	'mislukte login'             => array( $login, 535 ),
+	'5xx op RCPT TO'             => array( array( 'RCPT TO command failed', 'Unknown user', 550, '5.1.1' ), 550 ),
+	'weggevallen bij DATA END'   => array( array( 'DATA END command failed', '', 0, null ), null ),
+	'geen SMTP-antwoord'         => array( null, null ),
+) as $wat => $geval ) {
+	opnieuw();
+	stuur( $geval[0] );
+	klopt( get_option( MM_MONITOR_OPTIE_STORING )['fouten'] ?? null, 1, "8: $wat opent een storing" );
+	klopt( array_column( mails(), 'onderwerp' ), array( '[Formuliermonitor] voorbeeld.nl' ), "8: $wat, onderwerp ongewijzigd" );
+	klopt( array( logregel()['soort'] ?? '', logregel()['smtp_code'] ?? null ), array( 'storing', $geval[1] ), "8: $wat, logregel" );
+	klopt( bevat( mails()[0]['tekst'] ?? '', 'SMTP-code:' ), null !== $geval[1], "8: $wat, code alleen als die er is" );
+}
+
+opnieuw();
+stuur( $verbinding );
+klopt( logregel()['smtp_detail'] ?? '', 'Connection refused', '8: reden van een mislukte verbinding' );
+
+// 9. Geen SMTP: een SMTP-fout die er nog staat telt niet.
+opnieuw();
+$GLOBALS['phpmailer']         = new Nep_PHPMailer();
+$GLOBALS['phpmailer']->Mailer = 'mail';
+stuur( $geweigerd );
+klopt( array( logregel()['soort'] ?? '', logregel()['smtp_code'] ?? null ), array( 'storing', null ), '9: Mailer mail is een storing zonder code' );
+opnieuw();
+$GLOBALS['phpmailer'] = new stdClass();
+do_action( 'wp_mail_failed', new WP_Error( 'wp_mail_failed', 'x' ) );
+klopt( logregel()['soort'] ?? '', 'storing', '9: vreemd object in $phpmailer' );
+
+// 10. De fout van een eerdere mail in hetzelfde verzoek telt niet mee.
+opnieuw();
+stuur( $geweigerd );
+stuur( null, 'Ongeldig adres' );
+klopt( array( logregel()['soort'] ?? '', logregel()['smtp_code'] ?? null ), array( 'storing', null ), '10: oude SMTP-fout niet hergebruikt' );
+opnieuw();
+stuur( $geweigerd );
+stuur( $geweigerd );
+klopt( array( logregel( 0 )['soort'] ?? '', logregel( 1 )['soort'] ?? '' ), array( 'geweigerd', 'geweigerd' ), '10: twee keer hetzelfde antwoord, twee keer geweigerd' );
+
+// 11. De reden: platte tekst, hooguit 200 tekens, adressen gemaskeerd.
+opnieuw();
+stuur( array( 'DATA END command failed', "<b>Geweigerd</b> voor <jan.jansen@voorbeeld.nl>\r\nzie\thttps://uitleg.voorbeeld", 554, '' ) );
+klopt( logregel()['smtp_detail'] ?? '', 'Geweigerd voor ***@voorbeeld.nl zie https://uitleg.voorbeeld', '11: platte tekst op één regel, adres gemaskeerd' );
+opnieuw();
+stuur( array( 'DATA END command failed', str_repeat( 'é', 188 ) . ' jan.jansen@voorbeeld.nl', 554, '' ) );
+klopt( mb_strlen( logregel()['smtp_detail'] ?? '', 'UTF-8' ), 200, '11: hooguit 200 tekens' );
+klopt( bevat( logregel()['smtp_detail'] ?? '', 'jan' ), false, '11: adres op de grens ook gemaskeerd' );
+opnieuw();
+stuur( array( 'DATA END command failed', "Refus\xe9 spam", 554, '' ) );
+klopt( logregel()['smtp_detail'] ?? '', 'Refus spam', '11: ongeldige UTF-8 eruit' );
+
+// 12. Vangnet: drie weigeringen achter elkaar is alsnog een storing.
+opnieuw();
+stuur( $geweigerd );
+$GLOBALS['opties'][ MM_MONITOR_OPTIE_WEIGERINGEN ]['sinds'] = time() - 3600;
+stuur( $geweigerd );
+klopt( get_option( MM_MONITOR_OPTIE_STORING, 'weg' ), 'weg', '12: twee weigeringen nog geen storing' );
+stuur( $geweigerd );
+$storing = get_option( MM_MONITOR_OPTIE_STORING );
+klopt( array( $storing['fouten'] ?? null, $storing['gemeld'] ?? null ), array( 3, true ), '12: derde weigering opent een storing van drie fouten' );
+klopt( abs( ( $storing['sinds'] ?? 0 ) - ( time() - 3600 ) ) <= 2, true, '12: storing begint bij de eerste weigering' );
+klopt( array_column( mails(), 'status' ), array( 'geweigerd', 'storing' ), '12: één keer geweigerd, dan storing' );
+klopt( bevat( mails()[1]['tekst'] ?? '', '3 berichten achter elkaar geweigerd' ), true, '12: de storingsmelding legt uit waarom' );
+klopt( logregel()['soort'] ?? '', 'storing', '12: logregel van de derde' );
+stuur( $geweigerd );
+klopt( get_option( MM_MONITOR_OPTIE_STORING )['fouten'] ?? null, 4, '12: vierde telt bij de storing' );
+stuur( true );
+klopt( array_column( mails(), 'status' ), array( 'geweigerd', 'storing', 'hersteld' ), '12: daarna hersteld' );
+klopt( get_option( MM_MONITOR_OPTIE_WEIGERINGEN, 'weg' ), 'weg', '12: teller weg na een gelukte mail' );
+
+// 13. Een gelukte mail zet de teller op nul, en schrijft alleen dan.
+opnieuw();
+stuur( $geweigerd );
+stuur( $geweigerd );
+stuur( true );
+stuur( $geweigerd );
+stuur( $geweigerd );
+klopt( get_option( MM_MONITOR_OPTIE_STORING, 'weg' ), 'weg', '13: na een gelukte mail opnieuw tellen' );
+opnieuw();
+stuur( true );
+stuur( true );
+klopt( array( $GLOBALS['gewist'], $GLOBALS['schrijven'] ), array( array(), array( MM_MONITOR_OPTIE_GELUKT => 1 ) ), '13: niets te resetten, niets geschreven' );
+
+// 14. Losse dagcaps.
+opnieuw();
+stuur( $geweigerd );
+stuur( $verbinding );
+klopt( array_column( mails(), 'status' ), array( 'geweigerd', 'storing' ), '14: geweigerd houdt een storing niet tegen' );
+stuur( true );
+stuur( $geweigerd );
+stuur( $verbinding );
+klopt( array_column( mails(), 'status' ), array( 'geweigerd', 'storing', 'hersteld' ), '14: allebei hooguit één per dag' );
+opnieuw();
+stuur( $verbinding );
+stuur( $geweigerd );
+klopt( array_column( mails(), 'status' ), array( 'storing', 'geweigerd' ), '14: een storing houdt geweigerd niet tegen' );
+// De teller van voor de update kent alleen datum, fouten en verstuurd.
+opnieuw();
+$GLOBALS['opties'][ MM_MONITOR_OPTIE_TELLER ] = array( 'datum' => date( 'Y-m-d' ), 'fouten' => 1, 'verstuurd' => 1 );
+stuur( $geweigerd );
+stuur( $verbinding );
+klopt( array_column( mails(), 'status' ), array( 'geweigerd' ), '14: oude teller van vandaag blijft werken' );
+klopt( get_option( MM_MONITOR_OPTIE_TELLER )['fouten'], 2, '14: een weigering telt niet bij de storingsfouten' );
+// Mislukt de melding zelf, dan telt hij niet.
+opnieuw();
+touch( $GLOBALS['map'] . '/faal' );
+stuur( $geweigerd );
+unlink( $GLOBALS['map'] . '/faal' );
+stuur( $geweigerd );
+klopt( array_column( mails(), 'status' ), array( 'geweigerd' ), '14: mislukte melding telt niet voor de dagcap' );
+
+// 15. Een weigering tijdens een open storing verandert die storing niet.
+opnieuw();
+stuur( $verbinding );
+$voor = get_option( MM_MONITOR_OPTIE_STORING );
+stuur( $geweigerd );
+klopt( get_option( MM_MONITOR_OPTIE_STORING ), $voor, '15: open storing ongewijzigd' );
+
+// 16. Een storing van voor de update, zonder laatste fout.
+opnieuw();
+$GLOBALS['opties'][ MM_MONITOR_OPTIE_STORING ] = array( 'sinds' => time() - 7200, 'fouten' => 2, 'gemeld' => true );
+stuur( true );
+$tekst = mails()[0]['tekst'] ?? '';
+klopt( bevat( $tekst, 'Eerste fout: ' . date( 'Y-m-d H:i', time() - 7200 ) ), true, '16: eerste fout' );
+klopt( bevat( $tekst, 'Laatste fout: niet bijgehouden' ), true, '16: laatste fout onbekend' );
+klopt( bevat( $tekst, 'Eerste gelukte mail daarna: ' ) && bevat( $tekst, 'onbekend wanneer het precies weer werkte' ), true, '16: rest van de melding' );
+opnieuw();
+$GLOBALS['opties'][ MM_MONITOR_OPTIE_STORING ] = array( 'sinds' => time() - 7200, 'fouten' => 2, 'gemeld' => true );
+stuur( $verbinding );
+klopt( array( get_option( MM_MONITOR_OPTIE_STORING )['fouten'], abs( ( get_option( MM_MONITOR_OPTIE_STORING )['laatste'] ?? 0 ) - time() ) <= 2 ), array( 3, true ), '16: oude storing krijgt bij de volgende fout een laatste fout' );
+
+// 17. Het formulier in de melding.
+class Nep_Actie {
+	private $naam;
+	public function __construct( $naam ) {
+		$this->naam = $naam;
+	}
+	public function get_name() {
+		return $this->naam;
+	}
+}
+class Nep_Opslaan extends Nep_Actie {
+	private $submission_id;
+	public function __construct( $id ) {
+		parent::__construct( 'save-to-database' );
+		$this->submission_id = $id;
+	}
+}
+class Nep_Record {
+	private $settings;
+	public function __construct( $settings ) {
+		$this->settings = $settings;
+	}
+	public function get_form_settings( $naam ) {
+		return $this->settings[ $naam ] ?? null;
+	}
+}
+
+/** Een inzending zoals Ajax_Handler::ajax_send_form() hem afhandelt. */
+function inzending( $opslaan, $antwoorden, $settings = array() ) {
+	$record = new Nep_Record( $settings + array( 'form_name' => 'Contactformulier', 'id' => 'abc1234' ) );
+	apply_filters( 'elementor_pro/forms/record/actions_before', $record, null );
+	if ( $opslaan ) {
+		do_action( 'elementor_pro/forms/actions/after_run', $opslaan, null );
+	}
+	apply_filters( 'elementor_pro/forms/wp_mail_message', 'Ingevulde tekst van Piet Puk' );
+	foreach ( $antwoorden as $antwoord ) {
+		stuur( $antwoord );
+	}
+	do_action( 'elementor_pro/forms/mail_sent', array(), $record );
+	do_action( 'elementor_pro/forms/actions/after_run', new Nep_Actie( 'email' ), new Exception( 'x' ) );
+}
+
+$GLOBALS['post'] = new WP_Post( 'Contact & route' );
+opnieuw();
+inzending( new Nep_Opslaan( 123 ), array( $geweigerd ) );
+$tekst = mails()[0]['tekst'] ?? '';
+klopt( bevat( $tekst, 'Formulier: Contactformulier' ), true, '17: formuliernaam' );
+klopt( bevat( $tekst, 'Pagina:    Contact & route' ), true, '17: paginatitel' );
+klopt( bevat( $tekst, "https://www.voorbeeld.nl/wp-admin/admin.php?page=e-form-submissions#/123\n" ), true, '17: link naar de inzending' );
+klopt( bevat( $tekst, 'Piet' ) || bevat( $tekst, 'Ingevulde' ), false, '17: geen ingevulde waarden' );
+klopt( bevat( json_encode( array( get_option( MM_MONITOR_OPTIE_LOG ), mm_monitor_sync_status() ) ), 'Contactformulier' ), false, '17: formulier niet in log en sync' );
+
+// Een andere mail later in hetzelfde verzoek hoort niet bij het formulier.
+stuur( $verbinding );
+klopt( bevat( mails()[1]['tekst'] ?? 'Formulier:', 'Formulier:' ), false, '17: latere mail niet aan het formulier gekoppeld' );
+
+opnieuw();
+inzending( null, array( $verbinding ) );
+$tekst = mails()[0]['tekst'] ?? '';
+klopt( bevat( $tekst, 'Formulier: Contactformulier' ) && bevat( $tekst, 'niet opgeslagen' ), true, '17: ook bij een storing, inzending niet opgeslagen' );
+klopt( bevat( $tekst, 'e-form-submissions' ), false, '17: geen link zonder inzending' );
+
+opnieuw();
+inzending( new Nep_Opslaan( 0 ), array( $geweigerd ) );
+klopt( bevat( mails()[0]['tekst'] ?? '', 'niet opgeslagen' ), true, '17: opslaan mislukt' );
+
+// Kan het ID niet gelezen worden, dan een link naar het overzicht.
+opnieuw();
+inzending( new Nep_Actie( 'save-to-database' ), array( $geweigerd ) );
+$tekst = mails()[0]['tekst'] ?? '';
+klopt( bevat( $tekst, "admin.php?page=e-form-submissions\n" ) && ! bevat( $tekst, 'niet opgeslagen' ), true, '17: ID onleesbaar, link naar het overzicht' );
+
+// Zonder naam het element-ID, en een adres in de naam gemaskeerd.
+opnieuw();
+inzending( null, array( $geweigerd ), array( 'form_name' => '' ) );
+klopt( bevat( mails()[0]['tekst'] ?? '', 'Formulier: abc1234' ), true, '17: zonder naam het element-ID' );
+opnieuw();
+inzending( null, array( $geweigerd ), array( 'form_name' => 'Mail info@klant.nl' ) );
+klopt( bevat( mails()[0]['tekst'] ?? '', 'Formulier: Mail ***@klant.nl' ), true, '17: adres in de formuliernaam gemaskeerd' );
+
+// Eén inzending met drie mails (E-mail, Bcc, E-mail 2) is één weigering.
+opnieuw();
+inzending( new Nep_Opslaan( 5 ), array( $geweigerd, $geweigerd, $geweigerd ) );
+klopt( get_option( MM_MONITOR_OPTIE_STORING, 'weg' ), 'weg', '17: één inzending met drie mails is geen storing' );
+inzending( new Nep_Opslaan( 6 ), array( $geweigerd ) );
+inzending( new Nep_Opslaan( 7 ), array( $geweigerd ) );
+klopt( is_array( get_option( MM_MONITOR_OPTIE_STORING ) ), true, '17: de derde inzending wel' );
+
+// Zonder formulier geen regel over een formulier.
+opnieuw();
+stuur( $geweigerd );
+klopt( bevat( mails()[0]['tekst'] ?? 'Formulier:', 'Formulier:' ), false, '17: zonder formulier' );
+
+// 18. De formuliertest raakt niets van dit alles aan.
+opnieuw();
+mm_formuliertest_bezig( true );
+inzending( new Nep_Opslaan( 9 ), array( $geweigerd, $geweigerd, $geweigerd, $verbinding, true ) );
+klopt( array( $GLOBALS['opties'], $GLOBALS['schrijven'], count( mails() ) ), array( array(), array(), 0 ), '18: formuliertest schrijft en meldt niets' );
+mm_formuliertest_bezig( false );
+stuur( $geweigerd );
+klopt( bevat( mails()[0]['tekst'] ?? 'Formulier:', 'Formulier:' ), false, '18: geen formulier blijven hangen' );
 
 // Formuliermonitor niet geladen: aan op false en verder leeg.
 $GLOBALS['monitor_laden'] = false;
@@ -345,11 +701,12 @@ klopt( array( $status['anti_spam'], $status['testinzending'] ), array( null, nul
 
 // Opruimen ruimt ook de nieuwe opties op.
 $GLOBALS['opties'][ MM_MONITOR_OPTIE_GELUKT ] = time();
+$GLOBALS['opties'][ MM_MONITOR_OPTIE_WEIGERINGEN ] = array( 'aantal' => 1, 'sinds' => time() );
 mm_monitor_opruimen();
 klopt( $GLOBALS['opties'], array(), 'opruimen: alle opties weg' );
 
 $uninstall = file_get_contents( dirname( __DIR__ ) . '/uninstall.php' );
-foreach ( array( MM_MONITOR_OPTIE_TELLER, MM_MONITOR_OPTIE_LOG, MM_MONITOR_OPTIE_STORING, MM_MONITOR_OPTIE_GELUKT ) as $optie ) {
+foreach ( array( MM_MONITOR_OPTIE_TELLER, MM_MONITOR_OPTIE_LOG, MM_MONITOR_OPTIE_STORING, MM_MONITOR_OPTIE_GELUKT, MM_MONITOR_OPTIE_WEIGERINGEN ) as $optie ) {
 	klopt( false !== strpos( $uninstall, "delete_option( '" . $optie . "' )" ), true, 'uninstall.php: ' . $optie );
 }
 

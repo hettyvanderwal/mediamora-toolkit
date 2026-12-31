@@ -128,6 +128,7 @@ function mm_toolkit_uninstall_site( $los ) {
 		delete_option( 'mm_monitor_log' );
 		delete_option( 'mm_monitor_storing' );
 		delete_option( 'mm_monitor_laatst_gelukt' );
+		delete_option( 'mm_monitor_weigeringen' );
 	}
 
 	if ( ! $los['ai_bots'] ) {

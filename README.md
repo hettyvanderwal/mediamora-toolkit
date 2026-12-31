@@ -587,12 +587,18 @@ De anti-spam draait eerder, op `elementor_pro/forms/validation`, en ziet de veld
 
 Testgevallen in `tests/nieuwsbrief-vinkje.php`.
 
-## Formuliermonitor: hersteld
+## Formuliermonitor: storing, geweigerd en hersteld
 
-De monitor hangt aan `wp_mail_failed` en meldt een fout met de kale `mail()` van PHP, niet met `wp_mail()`, maximaal `MM_MONITOR_MAX_PER_DAG` keer per site per dag (standaard 1). Sinds 1.33.0 houdt hij ook bij of het weer werkt.
+De monitor hangt aan `wp_mail_failed` en meldt een fout met de kale `mail()` van PHP, niet met `wp_mail()`, maximaal `MM_MONITOR_MAX_PER_DAG` keer per site per dag (standaard 1). Sinds 1.33.0 houdt hij ook bij of het weer werkt. Sinds 1.42.0 maakt hij verschil tussen één geweigerd bericht en een storing.
 
-- **Openstaande storing.** Bij de eerste fout opent `mm_monitor_verwerk_fout()` een storing in de optie `mm_monitor_storing` (geen autoload): `sinds` (Unix-tijd), `fouten` (aantal tot nu toe) en `gemeld` (of er voor deze storing een melding is verstuurd). Volgende fouten tellen bij dezelfde storing, ook over de dagen heen. De dagteller `mm_monitor_teller` is alleen voor de dagcap en werkt zoals altijd.
-- **Hersteld.** Op `wp_mail_succeeded` (WordPress 5.9 en hoger) wordt een openstaande storing gesloten. Is daarvoor een melding verstuurd, dan volgt één melding "hersteld" met site, tijdstip van herstel, sinds wanneer, de duur en het aantal fouten. Is er niets gemeld, bijvoorbeeld door de dagcap of omdat `mail()` op de hosting niet werkte, dan gaat de storing stil dicht. De herstelmelding gaat via dezelfde `mail()`-route en telt niet mee voor de dagcap. Gaat het daarna dezelfde dag weer mis, dan geldt de dagcap zoals altijd: na één storingsmelding die dag komt er geen nieuwe, en dan ook geen herstelmelding.
+- **Twee soorten fouten.** `geweigerd`: de mailserver antwoordt met een 5xx-code nadat het hele bericht is verstuurd (`DATA END`). Verbinding, login en ontvanger waren dan al goedgekeurd, dus alleen dit bericht is geweigerd, bijvoorbeeld als spam. `storing`: al het andere, ook een 4xx-code, een weggevallen verbinding, een mislukte login en een fout zonder leesbaar SMTP-antwoord (mail zonder SMTP, of een plugin die via een API verstuurt).
+- **Het antwoord van de server** komt uit de globale `$phpmailer`, alleen als `Mailer` op `smtp` staat, en nooit uit de tekst van de foutmelding, want die is vertaald. Aan het begin van elke `wp_mail()` (filter `wp_mail`) wordt de fout van een eerdere mail in hetzelfde verzoek weggehaald. Na een mislukte login of een geweigerde ontvanger wist PHPMailer de fout zelf; daar staat dus meestal geen SMTP-code bij. Probeert een SMTP-plugin een tweede verbinding, dan telt het antwoord van de laatste poging.
+- **Geweigerd** opent geen storing, laat een openstaande storing zoals hij is en geeft nooit een herstelmelding. Er komt één melding "bericht geweigerd", met een eigen dagcap `MM_MONITOR_MAX_GEWEIGERD_PER_DAG` (standaard 1), los van die van storing.
+- **Vangnet.** Bij 3 weigeringen achter elkaar zonder gelukte mail ertussen (`MM_MONITOR_MAX_WEIGERINGEN`) is het alsnog een storing, die begint bij de eerste weigering; denk aan een geblokkeerd account of een verzendlimiet. De stand staat in `mm_monitor_weigeringen` (geen autoload) en verdwijnt bij de eerste gelukte mail. De mails van één Elementor-inzending (E-mail, E-mail 2 en elk Bcc-adres) tellen samen als één weigering.
+- **Het formulier.** Komt de mislukte mail uit de actie E-mail of E-mail 2 van een Elementor Pro-formulier (3.3.0 en hoger), dan staan in de melding de formuliernaam, de paginatitel en een link naar de inzending in wp-admin, of dat de inzending niet is opgeslagen. Dat staat alleen in de melding, niet in het log of de sync. Nooit ingevulde waarden. Hoe dat in Elementor Pro zit, staat in de kop van `modules/formuliermonitor.php`.
+- **Logregel.** `mm_monitor_log` bewaart ook `soort` (`geweigerd` of `storing`), `smtp_code` en `smtp_detail`: de reden van de server als platte tekst, hooguit 200 tekens, adressen gemaskeerd. De derde weigering op rij staat er als `storing` in.
+- **Openstaande storing.** Bij de eerste storing opent `mm_monitor_verwerk_fout()` een storing in de optie `mm_monitor_storing` (geen autoload): `sinds` (Unix-tijd), `fouten` (aantal tot nu toe), `laatste` (Unix-tijd van de laatste fout) en `gemeld` (of er voor deze storing een melding is verstuurd). Volgende fouten tellen bij dezelfde storing, ook over de dagen heen. De dagteller `mm_monitor_teller` is alleen voor de twee dagcaps.
+- **Hersteld.** Op `wp_mail_succeeded` (WordPress 5.9 en hoger) wordt een openstaande storing gesloten. Is daarvoor een melding verstuurd, dan volgt één melding "hersteld" met de eerste fout, de laatste fout, de eerste gelukte mail daarna en het aantal fouten. Een duur staat er niet in: tussen de laatste fout en de eerste gelukte mail is geen mail verstuurd, dus het is onbekend wanneer het precies weer werkte. Bij een storing van voor 1.42.0 is de laatste fout niet bijgehouden, en dat staat er dan. Is er niets gemeld, bijvoorbeeld door de dagcap of omdat `mail()` op de hosting niet werkte, dan gaat de storing stil dicht. De herstelmelding gaat via dezelfde `mail()`-route en telt niet mee voor de dagcap. Gaat het daarna dezelfde dag weer mis, dan geldt de dagcap zoals altijd: na één storingsmelding die dag komt er geen nieuwe, en dan ook geen herstelmelding.
 - De storing gaat eerst dicht en pas daarna gaat de herstelmelding de deur uit, alleen als `delete_option()` de storing echt weghaalde. Twee verzoeken die tegelijk een mail versturen geven zo geen twee herstelmeldingen. Mislukt de herstelmelding zelf, dan wordt hij niet opnieuw geprobeerd.
 - Mislukt één mail en lukt de volgende meteen, bijvoorbeeld omdat een bezoeker een niet-bestaand adres invulde voor de bevestiging, dan komen er een storing- en een herstelmelding vlak na elkaar. Dat zegt dan dat de mail van de site zelf het gewoon doet.
 - Een plugin die `wp_mail()` helemaal vervangt en `wp_mail_failed` of `wp_mail_succeeded` niet afvuurt, ontloopt de monitor, net als voorheen.
@@ -603,10 +609,11 @@ Onderwerpen en koppen:
 | Melding | Onderwerp | `X-Mediamora-Status` |
 | --- | --- | --- |
 | Storing | `[Formuliermonitor] <domein>` | `storing` |
+| Bericht geweigerd | `[Formuliermonitor] <domein>: bericht geweigerd` | `geweigerd` |
 | Hersteld | `[Formuliermonitor] <domein>: hersteld` | `hersteld` |
 | Testknop | `[Formuliermonitor] <domein>` | `test` |
 
-`X-Mediamora-Monitor: 1` staat op alle drie; filter daarop in de mailbox, en op `X-Mediamora-Status` om de soorten uit elkaar te halen. De storingsmelding en de testknop zijn verder gelijk gebleven.
+`X-Mediamora-Monitor: 1` staat op alle vier; filter daarop in de mailbox, en op `X-Mediamora-Status` om de soorten uit elkaar te halen. In de storingsmelding staan ook de SMTP-code en de reden van de server, als die er zijn.
 
 **Testen op een echte site.** Zorg dat de Formuliermonitor laadt (Onderhoudsklant aan, Formuliermonitor aan) en dat er vandaag nog geen storingsmelding is verstuurd. Laat `wp_mail()` mislukken en lukken, bijvoorbeeld met WP-CLI:
 
@@ -618,6 +625,18 @@ wp option get mm_monitor_storing
 ```
 
 De eerste regel geeft de storingsmelding en een storing met `gemeld` op `true`. Na de tweede `wp_mail()` is de optie weg en komt de melding "hersteld" binnen. Om de stille sluiting te zien: dezelfde dag nog een keer laten mislukken (geen melding, `gemeld` `false`) en laten lukken (geen herstelmelding). Met een SMTP-plugin zoals FluentSMTP of WP Mail SMTP kan het mislukken ook door het wachtwoord daar tijdelijk fout te zetten. Ruim daarna `mm_monitor_teller` op als je dezelfde dag nog een echte melding wilt kunnen krijgen.
+
+**Een geweigerd bericht testen.** Dit doet alsof de mailserver het bericht weigert, zonder dat er iets wordt verstuurd:
+
+```
+wp eval 'add_action( "phpmailer_init", function ( $m ) { $m->Mailer = "smtp"; $m->setSMTPInstance( new class extends \PHPMailer\PHPMailer\SMTP { public function connected() { return true; } public function mail( $van ) { return true; } public function recipient( $aan, $dsn = "" ) { return true; } public function data( $bericht ) { $this->setError( "DATA END command failed", "Test: bericht geweigerd", 550, "5.7.1" ); return false; } public function quit( $sluit = true ) { return true; } } ); }, PHP_INT_MAX ); wp_mail( "hetty@mediamora.nl", "Monitortest", "Moet geweigerd worden" );'
+wp option get mm_monitor_storing
+wp option get mm_monitor_weigeringen --format=json
+```
+
+Verwacht: één melding `bericht geweigerd` met code 550, geen `mm_monitor_storing`, en `aantal` op 1. Nog twee keer draaien geeft bij de derde keer de storingsmelding. Een gewone `wp_mail()` daarna sluit de storing, geeft de melding "hersteld" en haalt `mm_monitor_weigeringen` weg.
+
+Met een echt formulier: zet de `add_action()` hierboven tijdelijk als PHP-snippet op de site, met als eerste regel in de functie `if ( ! current_user_can( "manage_options" ) ) { return; }`, en verstuur ingelogd het formulier. Alleen jouw eigen mails worden dan geweigerd. In de melding staan het formulier, de pagina en de link naar de inzending. Haal de snippet daarna weg.
 
 Testgevallen in `tests/formuliermonitor-hersteld.php`.
 
@@ -716,6 +735,8 @@ mediamora_toolkit => array(
 				'code'      => 'wp_mail_failed',
 				'melding'   => 'SMTP Error: The following recipients failed: ***@voorbeeld.nl',
 				'ontvanger' => '@voorbeeld.nl',              // alleen domeinen, of leeg
+				'soort'     => 'storing',                    // geweigerd of storing, null bij regels van voor 1.42.0
+				'smtp_code' => 550,                          // int, of null als er geen SMTP-antwoord was
 			),
 		),
 	),
@@ -760,7 +781,7 @@ mediamora_toolkit => array(
 
 - Alle tijden zijn ISO 8601 met de tijdzone van de site (`DATE_ATOM`).
 - Staat de Formuliermonitor niet aan (uit, Onderhoudsklant uit of de losse plugin nog op de site), dan is `aan` `false`, zijn `storing`, `laatste_fout` en `laatste_geslaagde_mail` `null` en is `log` leeg.
-- Geen persoonsgegevens, geen onderwerpen, geen volledige adressen en geen instellingen. De logregels gaan nog een keer door `mm_monitor_maskeer_adressen()`, want regels van voor 1.16.0 kunnen nog adressen bevatten, en alleen `tijd`, `code`, `melding` en `ontvanger` gaan mee.
+- Geen persoonsgegevens, geen onderwerpen, geen volledige adressen en geen instellingen. De logregels gaan nog een keer door `mm_monitor_maskeer_adressen()`, want regels van voor 1.16.0 kunnen nog adressen bevatten, en alleen `tijd`, `code`, `melding`, `ontvanger`, `soort` en `smtp_code` gaan mee. Een geweigerd bericht staat wel in `log` en telt voor `laatste_fout`, maar laat `storing` op `null` staan.
 - `testinzending` en `anti_spam` horen bij het onderhoudspakket: `null` als de Formuliermonitor niet laadt. `anti_spam` is ook `null` als de module Anti-spam niet laadt. Zie "Formuliermonitor: maandelijkse formuliertest" en "Anti-spam: samenvatting voor het dashboard".
 - Geen ingevulde waarden: de formuliertest bewaart ze nergens, en uit het anti-spamlog gaan alleen tijdstip, formulier en reden mee.
 - Schema 2 (1.34.0) vult `anti_spam` en `testinzending`. De sleutels van schema 1 zijn gelijk gebleven, zodat een dashboard dat alleen schema 1 kent (mediamora-mainwp 0.1.1) blijft werken. Nieuwe sleutels mogen erbij komen zonder dat `schema` omhoog gaat; `schema` gaat omhoog als bestaande sleutels anders worden of verdwijnen, of als een sleutel een andere vorm krijgt.
@@ -771,11 +792,21 @@ Deactiveren haalt alleen de cron-events (ook die van AI-bots voor het opschonen 
 
 Een module uitvinken ruimt alleen op wat zonder de module blijft doorlopen: de cron-events, bij Preview-link de sleutel `mm_preview_key` (alle links vervallen) en bij Afbeeldingstitels verbergen en E-mailadressen afschermen de caches. Gedeelde gegevens blijven staan zolang de losse versie van die module nog op de site staat, actief of niet.
 
-Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit en de modules (ook `mm_toolkit_onderhoudsklant`), de cron-events, de alt-tekstkenmerken (`_mm_alt_*`, de alt-teksten zelf blijven staan), de productmeta van Herroepingsrecht (`_mm_withdrawal_type` en het oude vinkje `_mm_withdrawal_waiver_applies`; de teksten `_mm_withdrawal_waiver` en `_mm_service_consent` op bestellingen blijven altijd staan, dat is het bewijs van de instemming), de opties van Verweesde meta opruimen, de opties en de fotomap `uploads/mediamora-instagram` van de Instagram-feed, de instellingen en de stand van Cookies: video en Analytics na toestemming, de mailinstelling van Tijdelijke accounts, de stand van Afbeeldingstitels verbergen, van E-mailadressen afschermen en van Elementor-templates: CSS vooraan, het cacheversienummer, de laatste status en de transients van Elementor-templates: CSS vooraan (`mm_template_css_*`), de laatste status van Kleurprofiel P3 naar sRGB (`mm_kleurprofiel_laatste`) en de meta `_mm_p3_bezig`, de gegevens van Persoon in schema (`mm_schema_persoon`, `mm_schema_persoon_bezet`), de einddatum en voortgang van Afsluiten op einddatum (`mm_einddatum`, `mm_einddatum_stand`), de teller, het log, de openstaande storing en de laatste geslaagde mail van de Formuliermonitor (`mm_monitor_teller`, `mm_monitor_log`, `mm_monitor_storing`, `mm_monitor_laatst_gelukt`), de laatste ronde, de maand en de pogingen van de formuliertest (`mm_formuliertest_laatste`, `mm_formuliertest_maand`, `mm_formuliertest_slot`, `mm_formuliertest_pogingen`; altijd, want de losse Formuliermonitor kent die niet), de meldingen van Formulieren: nieuwsbrief alleen bij vinkje (`mm_nieuwsbrief_vinkje_meldingen`; de veld-ID's staan in de formulieren zelf en blijven daar staan), de IP-lijsten, de logs met controle en de DNS-cache van AI-bots (`mm_aibots_iplijsten`, `mm_aibots_crawl_*`, de transients `mm_aibots_ip_*` en `mm_aibots_dns_teller`; altijd, want de losse AI-bots kent die niet), de `.htaccess`-blokken en de logmap van de anti-spam met de inzendingen erin. Kan de logmap niet worden weggehaald, dan blijft de optie `mediamora_antispam_log_dir` staan, zodat te vinden is waar hij staat. Staat de losse versie van een module nog op de site, als plugin of mu-plugin en actief of niet, dan blijft alles van die module staan, want de losse versie gebruikt dezelfde gegevens. Dat werkt ook met `wp plugin uninstall --deactivate`, waarbij de toolkit in hetzelfde verzoek nog geladen is.
+Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit en de modules (ook `mm_toolkit_onderhoudsklant`), de cron-events, de alt-tekstkenmerken (`_mm_alt_*`, de alt-teksten zelf blijven staan), de productmeta van Herroepingsrecht (`_mm_withdrawal_type` en het oude vinkje `_mm_withdrawal_waiver_applies`; de teksten `_mm_withdrawal_waiver` en `_mm_service_consent` op bestellingen blijven altijd staan, dat is het bewijs van de instemming), de opties van Verweesde meta opruimen, de opties en de fotomap `uploads/mediamora-instagram` van de Instagram-feed, de instellingen en de stand van Cookies: video en Analytics na toestemming, de mailinstelling van Tijdelijke accounts, de stand van Afbeeldingstitels verbergen, van E-mailadressen afschermen en van Elementor-templates: CSS vooraan, het cacheversienummer, de laatste status en de transients van Elementor-templates: CSS vooraan (`mm_template_css_*`), de laatste status van Kleurprofiel P3 naar sRGB (`mm_kleurprofiel_laatste`) en de meta `_mm_p3_bezig`, de gegevens van Persoon in schema (`mm_schema_persoon`, `mm_schema_persoon_bezet`), de einddatum en voortgang van Afsluiten op einddatum (`mm_einddatum`, `mm_einddatum_stand`), de teller, het log, de openstaande storing, de laatste geslaagde mail en de weigeringen op rij van de Formuliermonitor (`mm_monitor_teller`, `mm_monitor_log`, `mm_monitor_storing`, `mm_monitor_laatst_gelukt`, `mm_monitor_weigeringen`), de laatste ronde, de maand en de pogingen van de formuliertest (`mm_formuliertest_laatste`, `mm_formuliertest_maand`, `mm_formuliertest_slot`, `mm_formuliertest_pogingen`; altijd, want de losse Formuliermonitor kent die niet), de meldingen van Formulieren: nieuwsbrief alleen bij vinkje (`mm_nieuwsbrief_vinkje_meldingen`; de veld-ID's staan in de formulieren zelf en blijven daar staan), de IP-lijsten, de logs met controle en de DNS-cache van AI-bots (`mm_aibots_iplijsten`, `mm_aibots_crawl_*`, de transients `mm_aibots_ip_*` en `mm_aibots_dns_teller`; altijd, want de losse AI-bots kent die niet), de `.htaccess`-blokken en de logmap van de anti-spam met de inzendingen erin. Kan de logmap niet worden weggehaald, dan blijft de optie `mediamora_antispam_log_dir` staan, zodat te vinden is waar hij staat. Staat de losse versie van een module nog op de site, als plugin of mu-plugin en actief of niet, dan blijft alles van die module staan, want de losse versie gebruikt dezelfde gegevens. Dat werkt ook met `wp plugin uninstall --deactivate`, waarbij de toolkit in hetzelfde verzoek nog geladen is.
 
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts. Ook `_mm_p3_omgezet` op bijlagen blijft staan: die bestanden zijn blijvend omgerekend.
 
 ## Wijzigingen
+
+### 1.42.0
+
+- Formuliermonitor: één geweigerd bericht is geen storing meer. Weigert de mailserver het bericht zelf (5xx op `DATA END`), dan komt er een melding `[Formuliermonitor] <domein>: bericht geweigerd` met `X-Mediamora-Status: geweigerd`, zonder storing en zonder herstelmelding, met een eigen dagcap van 1. Bij 3 weigeringen achter elkaar zonder gelukte mail ertussen is het alsnog een storing. Zie "Formuliermonitor: storing, geweigerd en hersteld".
+- Formuliermonitor: de SMTP-code en de reden van de server staan in de melding en in `mm_monitor_log`.
+- Formuliermonitor: komt de mislukte mail uit een Elementor Pro-formulier, dan staan de formuliernaam, de paginatitel en een link naar de inzending in de melding.
+- Formuliermonitor: de herstelmelding noemt geen duur meer, maar de eerste fout, de laatste fout en de eerste gelukte mail daarna.
+- Status voor MainWP: per logregel `soort` en `smtp_code` erbij. Het schema blijft 2.
+- Nieuwe optie `mm_monitor_weigeringen`, die `uninstall.php` ook opruimt.
+- Testgevallen in `tests/formuliermonitor-hersteld.php`.
 
 ### 1.41.0
 
@@ -851,7 +882,7 @@ De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worde
 
 ### 1.33.0
 
-- Formuliermonitor: melding "hersteld". Een fout opent een storing (`mm_monitor_storing`, geen autoload). Lukt daarna een mail via `wp_mail()` (`wp_mail_succeeded`), dan gaat de storing dicht en komt er één melding `[Formuliermonitor] <domein>: hersteld` met sinds wanneer, de duur en het aantal fouten, alleen als er voor die storing een melding was verstuurd. Telt niet mee voor de dagcap. Zie "Formuliermonitor: hersteld".
+- Formuliermonitor: melding "hersteld". Een fout opent een storing (`mm_monitor_storing`, geen autoload). Lukt daarna een mail via `wp_mail()` (`wp_mail_succeeded`), dan gaat de storing dicht en komt er één melding `[Formuliermonitor] <domein>: hersteld` met sinds wanneer, de duur en het aantal fouten, alleen als er voor die storing een melding was verstuurd. Telt niet mee voor de dagcap. Zie "Formuliermonitor: storing, geweigerd en hersteld".
 - Formuliermonitor: nieuwe kop `X-Mediamora-Status` met `storing`, `hersteld` of `test`. `X-Mediamora-Monitor: 1` blijft op alle meldingen staan.
 - Formuliermonitor: het tijdstip van de laatste geslaagde mail staat in `mm_monitor_laatst_gelukt`, hooguit één keer per uur weggeschreven.
 - Status voor MainWP: met MainWP Child actief geeft de toolkit de sleutel `mediamora_toolkit` mee met de sync, als het dashboard daar in `othersData` om vraagt (filter `mainwp_site_sync_others_data`). Schema 1 met de versie, Onderhoudsklant en de Formuliermonitor; ruimte voor anti-spam en de testinzending. Zie "Status voor MainWP".
