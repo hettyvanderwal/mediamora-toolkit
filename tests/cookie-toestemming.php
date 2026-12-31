@@ -1,8 +1,9 @@
 <?php
 /**
  * Mediamora Toolkit, testgevallen voor Cookies: video en Analytics na
- * toestemming (1.41.0): de HTML van de pagina, de instellingen, de controle
- * op losse code en waar de module niets hoort te doen.
+ * toestemming (1.41.0, nieuwe Google-code in 1.43.0): de HTML van de pagina,
+ * de instellingen, de controle op losse code en waar de module niets hoort te
+ * doen.
  *
  * Draait los van WordPress, alleen vanaf de opdrachtregel:
  *   php tests/cookie-toestemming.php
@@ -81,6 +82,36 @@ function get_posts( $args ) {
 }
 function get_post_meta( $id, $sleutel ) {
 	return '_elementor_code' === $sleutel && isset( $GLOBALS['meta'][ $id ] ) ? $GLOBALS['meta'][ $id ] : '';
+}
+
+// Voor het scherm en het opslaan.
+class Doorgestuurd extends Exception {}
+function current_user_can() {
+	return true;
+}
+function check_admin_referer() {}
+function wp_nonce_field() {}
+function submit_button() {}
+function wp_unslash( $waarde ) {
+	return $waarde;
+}
+function sanitize_text_field( $tekst ) {
+	return trim( (string) $tekst );
+}
+function esc_url( $url ) {
+	return $url;
+}
+function checked( $een, $twee ) {
+	return $een === $twee ? " checked='checked'" : '';
+}
+function update_option( $naam, $waarde ) {
+	$GLOBALS['opties'][ $naam ] = $waarde;
+}
+function add_query_arg( $sleutel, $waarde, $url ) {
+	return $url . '&' . $sleutel . '=' . $waarde;
+}
+function wp_safe_redirect( $url ) {
+	throw new Doorgestuurd( $url );
 }
 
 $module = dirname( __DIR__ ) . '/modules/cookie-toestemming.php';
@@ -174,6 +205,25 @@ foreach ( array( '', 'G-', 'g-abc123', 'G-abc123', 'UA-12345-1', 'GTM-ABC123', '
 zet( array( 'ga' => true, 'ga_id' => 'G-abc"><script>', 'kleur' => 'red;}body{' ) );
 controleer( 'kapot meet-ID uit de optie telt niet', mm_cookie_instellingen()['ga_id'], '' );
 controleer( 'kapotte kleur uit de optie telt niet', mm_cookie_instellingen()['kleur'], '' );
+
+// De vorm van de Google-code. Sites van voor 1.43.0 hebben geen ga_code.
+$vormen = array(
+	'niets opgeslagen'                  => array( array(), 'nieuw' ),
+	'geen ga_id, geen ga_code'          => array( array( 'video' => true, 'ga_id' => '' ), 'nieuw' ),
+	'ongeldig ga_id, geen ga_code'      => array( array( 'ga' => true, 'ga_id' => 'G-klein' ), 'nieuw' ),
+	'ga_id zonder ga_code'              => array( array( 'ga' => true, 'ga_id' => 'G-TEST123456' ), 'config' ),
+	'ga_id zonder ga_code, ga uit'      => array( array( 'ga' => false, 'ga_id' => 'G-TEST123456' ), 'config' ),
+	'ongeldige waarde met ga_id'        => array( array( 'ga_id' => 'G-TEST123456', 'ga_code' => 'gtm' ), 'config' ),
+	'ongeldige waarde zonder ga_id'     => array( array( 'ga_code' => 'gtm' ), 'nieuw' ),
+	'waarde van een ander type (true)'  => array( array( 'ga_id' => 'G-TEST123456', 'ga_code' => true ), 'config' ),
+	'waarde van een ander type (array)' => array( array( 'ga_id' => 'G-TEST123456', 'ga_code' => array( 'nieuw' ) ), 'config' ),
+	'nieuw gekozen'                     => array( array( 'ga_id' => 'G-TEST123456', 'ga_code' => 'nieuw' ), 'nieuw' ),
+	'config gekozen zonder ga_id'       => array( array( 'ga_code' => 'config' ), 'config' ),
+);
+foreach ( $vormen as $naam => $geval ) {
+	zet( $geval[0] );
+	controleer( "codevorm, $naam", mm_cookie_instellingen()['ga_code'], $geval[1] );
+}
 
 
 /* -------------------------------------------------------------------------
@@ -306,28 +356,92 @@ controleer( 'ongeldig meet-ID: niets', mm_cookie_pagina( $html ), $html );
 zet( array( 'ga' => false, 'ga_id' => 'G-TEST123456', 'ga_wacht' => false ) );
 controleer( 'onderdeel uit: niets', mm_cookie_pagina( $html ), $html );
 
-// Zelfde meet-ID al op de pagina.
-zet( $ga + array( 'ga_wacht' => false ) );
-$dubbel = array(
-	'gewone tag'         => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-TEST123456"></script>',
-	'uitgestelde tag'    => '<script type="litespeed/javascript" data-src="https://www.googletagmanager.com/gtag/js?id=G-TEST123456&amp;l=dataLayer"></script>',
-	'losse wachtcode'    => "<script>var ID='G-TEST123456';document.addEventListener('cookieyes_consent_update',function(){gtag('config',ID)})</script>",
-);
-foreach ( $dubbel as $naam => $code ) {
-	$al = pagina( '<p>Tekst</p>', $code );
-	controleer( "dubbel, $naam: niets erbij", mm_cookie_pagina( $al ), $al );
+// Beide vormen, met en zonder wachten. Zonder ga_code (de sites van voor
+// 1.43.0) hoort hetzelfde te komen als bij "config".
+$nieuw = $ga + array( 'ga_code' => 'nieuw' );
+foreach ( array( false, true ) as $wacht ) {
+	$bij = $wacht ? 'wachten' : 'niet wachten';
+
+	zet( $ga + array( 'ga_wacht' => $wacht ) );
+	$oud = mm_cookie_pagina( $html );
+	zet( $ga + array( 'ga_wacht' => $wacht, 'ga_code' => 'config' ) );
+	$uit = mm_cookie_pagina( $html );
+	controleer( "config, $bij: gelijk aan een site zonder ga_code", $uit, $oud );
+	controleer( "config, $bij: laadt gtag/js", heeft( $uit, 'https://www.googletagmanager.com/gtag/js?id=' ) );
+	controleer( "config, $bij: laadt gtm.js niet", heeft( $uit, 'googletagmanager.com/gtm.js' ), false );
+	controleer( "config, $bij: één config", preg_match_all( "~gtag\(\s*'config'~", $uit ), 1 );
+
+	zet( $nieuw + array( 'ga_wacht' => $wacht ) );
+	$uit = mm_cookie_pagina( $html );
+	controleer( "nieuw, $bij: laadt gtm.js", heeft( $uit, 'https://www.googletagmanager.com/gtm.js?id=' ) );
+	controleer( "nieuw, $bij: laadt gtag/js niet", heeft( $uit, 'googletagmanager.com/gtag/js' ), false );
+	controleer( "nieuw, $bij: nergens config", heeft( $uit, 'config' ), false );
+	controleer( "nieuw, $bij: meet-ID staat erin", heeft( $uit, 'G-TEST123456' ) );
+	controleer( "nieuw, $bij: in de head", strpos( $uit, 'id="mm-cookie-ga"' ) < strpos( $uit, '</head>' ) );
+	controleer( "nieuw, $bij: geen plaatshouder over", preg_match( '~%[A-Z]+%~', $uit ), 0 );
+
+	foreach ( array( 'config' => $oud, 'nieuw' => $uit ) as $vorm => $code ) {
+		$plekken = array(
+			strpos( $code, 'dataLayer=' ) ?: strpos( $code, 'dataLayer =' ),
+			strpos( $code, 'function gtag()' ) ?: strpos( $code, 'window.gtag =' ),
+			strpos( $code, "gtag('js'" ),
+			strpos( $code, 'https://www.googletagmanager.com/' ),
+		);
+		$volgorde = $plekken;
+		sort( $volgorde );
+		controleer( "$vorm, $bij: dataLayer, gtag, gtag('js'), script", ! in_array( false, $plekken, true ) && $volgorde === $plekken );
+		controleer( "$vorm, $bij: inline script blijft inline", heeft( $code, '<script id="mm-cookie-ga" data-no-defer="1" data-no-optimize="1">' ) );
+	}
 }
-$al = pagina( '<p>Tekst</p>' . $dubbel['gewone tag'] );
-controleer( 'dubbel in de footer: niets erbij', mm_cookie_pagina( $al ), $al );
-$anders = array(
-	'ander meet-ID'       => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-ANDERS1234"></script>',
-	'langer meet-ID'      => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-TEST1234567"></script>',
-	'uitgecommentarieerd' => '<!-- ' . $dubbel['gewone tag'] . ' -->',
-	'alleen genoemd'      => '<script type="application/json">{"id":"G-TEST123456"}</script>',
-);
-foreach ( $anders as $naam => $code ) {
-	$uit = mm_cookie_pagina( pagina( '<p>Tekst</p>', $code ) );
-	controleer( "niet dubbel, $naam: wel laden", heeft( $uit, "gtag('config','G-TEST123456')" ) );
+zet( $nieuw + array( 'ga_wacht' => true ) );
+$uit = mm_cookie_pagina( $html );
+controleer( 'nieuw, wachten: geen script van Google in de HTML', heeft( $uit, '<script async src=' ), false );
+controleer( 'nieuw, wachten: luistert naar CookieYes', heeft( $uit, 'cookieyes_consent_update' ) );
+controleer( 'nieuw, wachten: wacht op het herladen voor een video', heeft( $uit, 'window.mmCookieHerlaadt' ) );
+zet( $nieuw, false );
+controleer( 'nieuw, wachten zonder CookieYes: nooit laden', mm_cookie_pagina( $html ), $html );
+
+// aanwezig() in de browser: het echte patroon uit de wachtcode.
+foreach ( array( 'config' => $ga, 'nieuw' => $nieuw ) as $vorm => $instelling ) {
+	zet( $instelling );
+	preg_match( '~return /(.+)/\.test\(s\.src\)~', mm_cookie_pagina( $html ), $patroon );
+	$patroon = '#' . $patroon[1] . '#';
+	controleer( "$vorm: wachtcode herkent gtag/js", preg_match( $patroon, 'https://www.googletagmanager.com/gtag/js?id=G-TEST123456' ), 1 );
+	controleer( "$vorm: wachtcode herkent gtm.js", preg_match( $patroon, 'https://www.googletagmanager.com/gtm.js?id=G-TEST123456' ), 1 );
+	controleer( "$vorm: wachtcode herkent geen ander script", preg_match( $patroon, 'https://voorbeeld.test/gtmxjs?id=G-TEST123456' ), 0 );
+}
+
+// Zelfde meet-ID al op de pagina.
+foreach ( array( 'config', 'nieuw' ) as $vorm ) {
+	zet( $ga + array( 'ga_wacht' => false, 'ga_code' => $vorm ) );
+	$dubbel = array(
+		'gewone tag'                  => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-TEST123456"></script>',
+		'uitgestelde tag'             => '<script type="litespeed/javascript" data-src="https://www.googletagmanager.com/gtag/js?id=G-TEST123456&amp;l=dataLayer"></script>',
+		'losse wachtcode'             => "<script>var ID='G-TEST123456';document.addEventListener('cookieyes_consent_update',function(){gtag('config',ID)})</script>",
+		'nieuwe tag'                  => '<script async src="https://www.googletagmanager.com/gtm.js?id=G-TEST123456"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag(\'js\',new Date());</script>',
+		'nieuwe tag, uitgesteld'      => '<script type="litespeed/javascript" data-src="https://www.googletagmanager.com/gtm.js?id=G-TEST123456"></script>',
+		'nieuwe tag, losse wachtcode' => "<script>(function(){var ID='G-TEST123456';function laden(){window.dataLayer=window.dataLayer||[];var s=document.createElement('script');s.src='https://www.googletagmanager.com/gtm.js?id='+ID;document.head.appendChild(s);}document.addEventListener('cookieyes_consent_update',laden);})();</script>",
+	);
+	foreach ( $dubbel as $naam => $code ) {
+		$al = pagina( '<p>Tekst</p>', $code );
+		controleer( "$vorm, dubbel, $naam: niets erbij", mm_cookie_pagina( $al ), $al );
+	}
+	$al = pagina( '<p>Tekst</p>' . $dubbel['gewone tag'] );
+	controleer( "$vorm, dubbel in de footer: niets erbij", mm_cookie_pagina( $al ), $al );
+	$anders = array(
+		'ander meet-ID'              => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-ANDERS1234"></script>',
+		'langer meet-ID'             => '<script async src="https://www.googletagmanager.com/gtag/js?id=G-TEST1234567"></script>',
+		'ander meet-ID, nieuwe tag'  => '<script async src="https://www.googletagmanager.com/gtm.js?id=G-ANDERS1234"></script>',
+		'langer meet-ID, nieuwe tag' => '<script async src="https://www.googletagmanager.com/gtm.js?id=G-TEST1234567"></script>',
+		'GTM-container'              => "<script>(function(w,d,s,l,i){w[l]=w[l]||[];var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-TEST123');</script>",
+		'GTM-container als tag'      => '<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-TEST123"></script>',
+		'uitgecommentarieerd'        => '<!-- ' . $dubbel['gewone tag'] . ' -->',
+		'alleen genoemd'             => '<script type="application/json">{"id":"G-TEST123456"}</script>',
+	);
+	foreach ( $anders as $naam => $code ) {
+		$uit = mm_cookie_pagina( pagina( '<p>Tekst</p>', $code ) );
+		controleer( "$vorm, niet dubbel, $naam: wel laden", substr_count( $uit, 'id="mm-cookie-ga"' ), 1 );
+	}
 }
 
 // Samen.
@@ -399,6 +513,18 @@ controleer( 'stand: video aan', 0 === strpos( $stand, 'video' ) );
 zet( array( 'video' => true, 'kleur' => '#000000' ) );
 controleer( 'stand: andere kleur is een andere stand', mm_cookie_stand() !== $stand );
 
+// Letterlijk de standen van 1.42.0: zo leegt de update zelf de cache niet.
+foreach ( array( '|G-TEST123456' => false, '|G-TEST123456-wacht' => true ) as $stand => $wacht ) {
+	zet( $ga + array( 'ga_wacht' => $wacht ) );
+	controleer( "stand $stand: gelijk voor een bestaande site", mm_cookie_stand(), $stand );
+	zet( $ga + array( 'ga_wacht' => $wacht, 'ga_code' => 'config' ) );
+	controleer( "stand $stand: gelijk na opslaan met de oude code", mm_cookie_stand(), $stand );
+	zet( $nieuw + array( 'ga_wacht' => $wacht ) );
+	controleer( "stand $stand: anders met de nieuwe code", mm_cookie_stand() !== $stand );
+}
+zet( array( 'video' => true, 'ga_code' => 'nieuw' ) );
+controleer( 'stand: codevorm telt niet zonder Analytics', mm_cookie_stand(), 'video|' );
+
 
 /* -------------------------------------------------------------------------
  * Meldingen in het scherm
@@ -454,6 +580,52 @@ zet( $ga, false );
 controleer( 'statusregel: Analytics laadt niet', heeft( mm_cookie_status_regel(), 'niet geladen' ) );
 zet( array() );
 controleer( 'statusregel zonder onderdelen', mm_cookie_status_regel(), 'Nog geen onderdeel aangezet' );
+
+
+/* -------------------------------------------------------------------------
+ * Scherm en opslaan
+ * ---------------------------------------------------------------------- */
+
+$GLOBALS['plugins'] = array();
+
+function gekozen_vorm() {
+	ob_start();
+	mm_cookie_scherm();
+	preg_match_all( '~<input type="radio" name="mm_cookie_ga_code" value="(\w+)"([^>]*)>~', ob_get_clean(), $m, PREG_SET_ORDER );
+	$uit = array();
+	foreach ( $m as $knop ) {
+		$uit[ $knop[1] ] = heeft( $knop[2], 'checked' );
+	}
+	return $uit;
+}
+
+zet( array() );
+controleer( 'scherm: nieuwe site staat op de nieuwe code', gekozen_vorm(), array( 'nieuw' => true, 'config' => false ) );
+zet( $ga );
+controleer( 'scherm: bestaande site staat op de oude code', gekozen_vorm(), array( 'nieuw' => false, 'config' => true ) );
+
+function opslaan( $post ) {
+	$_POST = $post;
+	try {
+		mm_cookie_opslaan();
+	} catch ( Doorgestuurd $e ) {
+		return substr( strrchr( $e->getMessage(), '=' ), 1 );
+	}
+	return 'niet doorgestuurd';
+}
+
+$post = array( 'mm_cookie_ga' => '1', 'mm_cookie_ga_id' => 'G-TEST123456' );
+foreach ( array( 'nieuw', 'config' ) as $vorm ) {
+	zet( array() );
+	controleer( "opslaan: $vorm", opslaan( $post + array( 'mm_cookie_ga_code' => $vorm ) ), 'ok' );
+	controleer( "opslaan: $vorm staat in de optie", $GLOBALS['opties']['mm_cookie_toestemming']['ga_code'], $vorm );
+}
+foreach ( array( 'onbekend' => array( 'mm_cookie_ga_code' => 'gtm' ), 'leeg' => array() ) as $naam => $extra ) {
+	zet( $ga );
+	controleer( "opslaan: $naam geweigerd", opslaan( $post + $extra ), 'code' );
+	controleer( "opslaan: $naam verandert niets", $GLOBALS['opties']['mm_cookie_toestemming'], $ga );
+}
+controleer( 'opslaan: de weigering heeft een melding', isset( mm_cookie_meldingen()['code'] ) );
 
 
 echo $fouten ? "$fouten van $aantal gevallen fout\n" : "Alle $aantal gevallen goed\n";
