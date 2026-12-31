@@ -10,7 +10,9 @@
  *    laden pas na toestemming. Tot die tijd staat er een melding op het
  *    videovlak, met een knop naar het voorkeurenscherm van CookieYes.
  * B. Google Analytics 4. De tag komt in de head, meteen of pas als analytics
- *    op yes staat.
+ *    op yes staat. In een van de twee vormen die Google geeft: de nieuwe
+ *    (gtm.js, zonder config) of de oude (gtag/js met config). Nooit gemengd,
+ *    want gtm.js samen met config wordt door Google niet ondersteund.
  *
  * Waarom de module op de uiteindelijke HTML werkt (een outputbuffer, zoals
  * E-mailadressen afschermen) en niet met hooks op de widgets:
@@ -58,12 +60,21 @@ function mm_cookie_instellingen() {
 	$opgeslagen = get_option( MM_COOKIE_OPTIE, array() );
 	$opgeslagen = is_array( $opgeslagen ) ? $opgeslagen : array();
 	$id         = isset( $opgeslagen['ga_id'] ) ? $opgeslagen['ga_id'] : '';
+	$id         = mm_cookie_meet_id_geldig( $id ) ? $id : '';
 	$kleur      = isset( $opgeslagen['kleur'] ) ? $opgeslagen['kleur'] : '';
+	$code       = isset( $opgeslagen['ga_code'] ) ? $opgeslagen['ga_code'] : '';
+
+	// Sites van voor 1.43.0 hebben geen ga_code en houden de oude code.
+	if ( ! mm_cookie_ga_code_geldig( $code ) ) {
+		$code = '' !== $id ? 'config' : 'nieuw';
+	}
+
 	return array(
 		'video'    => ! empty( $opgeslagen['video'] ),
 		'kleur'    => is_string( $kleur ) ? (string) sanitize_hex_color( $kleur ) : '',
 		'ga'       => ! empty( $opgeslagen['ga'] ),
-		'ga_id'    => mm_cookie_meet_id_geldig( $id ) ? $id : '',
+		'ga_id'    => $id,
+		'ga_code'  => $code,
 		'ga_wacht' => ! isset( $opgeslagen['ga_wacht'] ) || (bool) $opgeslagen['ga_wacht'],
 	);
 }
@@ -73,6 +84,14 @@ function mm_cookie_instellingen() {
  */
 function mm_cookie_meet_id_geldig( $id ) {
 	return is_string( $id ) && 1 === preg_match( '/^G-[A-Z0-9]+$/D', $id );
+}
+
+/**
+ * De vorm van de Google-code: "nieuw" (gtm.js) of "config" (gtag/js met
+ * config).
+ */
+function mm_cookie_ga_code_geldig( $code ) {
+	return in_array( $code, array( 'nieuw', 'config' ), true );
 }
 
 function mm_cookie_cookieyes_actief() {
@@ -99,12 +118,14 @@ function mm_cookie_ga_aan() {
 /**
  * Wat de module nu met de pagina's doet, als korte tekst. Verandert die, dan
  * leegt mm_toolkit_cookie_toestemming_herstel() de caches. Begint met "video"
- * als onderdeel A werkt, leeg als er niets gebeurt.
+ * als onderdeel A werkt, leeg als er niets gebeurt. Alleen de nieuwe
+ * Google-code staat erin: zo houdt een site met de oude code de stand van voor
+ * 1.43.0 en leegt de update zelf de caches niet.
  */
 function mm_cookie_stand() {
 	$instellingen = mm_cookie_instellingen();
 	$video        = mm_cookie_video_aan() ? 'video' . $instellingen['kleur'] : '';
-	$ga           = mm_cookie_ga_aan() ? $instellingen['ga_id'] . ( $instellingen['ga_wacht'] ? '-wacht' : '' ) : '';
+	$ga           = mm_cookie_ga_aan() ? $instellingen['ga_id'] . ( $instellingen['ga_wacht'] ? '-wacht' : '' ) . ( 'nieuw' === $instellingen['ga_code'] ? '-nieuw' : '' ) : '';
 	return '' === $video . $ga ? '' : $video . '|' . $ga;
 }
 
@@ -231,7 +252,7 @@ function mm_cookie_pagina( $html ) {
 
 	if ( $ga ) {
 		$instellingen = mm_cookie_instellingen();
-		$html         = mm_cookie_invoegen( $html, '</head', mm_cookie_ga_code( $instellingen['ga_id'], $instellingen['ga_wacht'] ) );
+		$html         = mm_cookie_invoegen( $html, '</head', mm_cookie_ga_code( $instellingen['ga_id'], $instellingen['ga_wacht'], $instellingen['ga_code'] ) );
 	}
 
 	return $html;
@@ -575,8 +596,9 @@ JS;
 
 /**
  * Staat er al een script met dit meet-ID op de pagina dat de tag laadt of
- * instelt? Ook uitgesteld (data-src) en als losse wachtcode. Commentaar telt
- * niet, en een script dat het ID alleen noemt ook niet.
+ * instelt? In de oude en de nieuwe vorm, ook uitgesteld (data-src) en als losse
+ * wachtcode. Commentaar telt niet, een script dat het ID alleen noemt niet, en
+ * een GTM-container (GTM-ID) ook niet.
  *
  * @param string $html
  * @param string $id
@@ -608,23 +630,31 @@ function mm_cookie_ga_aanwezig( $html, $id ) {
 }
 
 /**
- * De tag voor in de head. Zonder wachten de gewone gtag. Met wachten laadt
- * gtag/js pas als analytics op yes staat, uit de cookie of uit het event.
+ * De tag voor in de head. Zonder wachten staat hij er meteen. Met wachten laadt
+ * het script pas als analytics op yes staat, uit de cookie of uit het event.
+ *
+ * De volgorde is steeds dataLayer, gtag, gtag('js') en dan het script. Alleen
+ * de oude vorm heeft daarvoor nog gtag('config').
  *
  * Geen data-cookieyes: CookieYes zet bij accepteren alleen een src terug,
- * waardoor een inline loader nooit zou starten.
+ * waardoor een inline loader nooit zou starten. De blokkeerlijst van CookieYes
+ * noemt vaak alleen gtag/js en niet gtm.js, dus het wachten gebeurt hier.
  *
  * @param string $id    Geldig meet-ID.
  * @param bool   $wacht
+ * @param string $code  "nieuw" of "config".
  * @return string
  */
-function mm_cookie_ga_code( $id, $wacht ) {
+function mm_cookie_ga_code( $id, $wacht, $code ) {
+
+	$bron = 'https://www.googletagmanager.com/' . ( 'nieuw' === $code ? 'gtm.js' : 'gtag/js' ) . '?id=' . $id;
 
 	if ( ! $wacht ) {
-		// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Komt via de buffer in de head, pas als vaststaat dat de tag er nog niet is.
-		return '<script async src="https://www.googletagmanager.com/gtag/js?id=' . $id . '"></script>'
-			. '<script id="mm-cookie-ga" data-no-defer="1" data-no-optimize="1">window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}'
-			. "gtag('js',new Date());gtag('config','" . $id . "');</script>";
+		$config = 'nieuw' === $code ? '' : "gtag('config','" . $id . "');";
+		return '<script id="mm-cookie-ga" data-no-defer="1" data-no-optimize="1">window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}'
+			. "gtag('js',new Date());" . $config . '</script>'
+			// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Komt via de buffer in de head, pas als vaststaat dat de tag er nog niet is.
+			. '<script async src="' . $bron . '"></script>';
 	}
 
 	$script = <<<'JS'
@@ -632,9 +662,10 @@ function mm_cookie_ga_code( $id, $wacht ) {
 	if (window.mmCookieGa) return;
 	var id='%ID%', geladen = false, mag = false;
 	%LEZEN%
+	// De tag met dit meet-ID, in de oude of de nieuwe vorm.
 	function aanwezig(){
 		return Array.prototype.some.call(document.scripts, function(s){
-			return /\/gtag\/js\?/.test(s.src) && new RegExp('[?&]id=' + id + '(&|$)').test(s.src);
+			return /\/(?:gtag\/js|gtm\.js)\?/.test(s.src) && new RegExp('[?&]id=' + id + '(&|$)').test(s.src);
 		});
 	}
 	function laden(){
@@ -645,10 +676,9 @@ function mm_cookie_ga_code( $id, $wacht ) {
 		window.dataLayer = window.dataLayer || [];
 		window.gtag = window.gtag || function(){ window.dataLayer.push(arguments); };
 		window.gtag('js', new Date());
-		window.gtag('config', id);
-		var s = document.createElement('script');
+%CONFIG%		var s = document.createElement('script');
 		s.async = true;
-		s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+		s.src = '%BRON%';
 		document.head.appendChild(s);
 	}
 	window.mmCookieGa = laden;
@@ -672,8 +702,10 @@ JS;
 		. strtr(
 			$script,
 			array(
-				'%ID%'    => $id,
-				'%LEZEN%' => mm_cookie_js_lezen(),
+				'%ID%'     => $id,
+				'%BRON%'   => $bron,
+				'%CONFIG%' => 'nieuw' === $code ? '' : "\t\twindow.gtag('config', id);\n",
+				'%LEZEN%'  => mm_cookie_js_lezen(),
 			)
 		)
 		. '</script>';
@@ -783,6 +815,7 @@ function mm_cookie_meldingen() {
 		'ok'    => array( 'success', 'Opgeslagen.' ),
 		'id'    => array( 'error', 'Niet opgeslagen: dat is geen meet-ID van Google Analytics 4. Dat begint met G- en heeft daarna alleen hoofdletters en cijfers.' ),
 		'leeg'  => array( 'error', 'Niet opgeslagen: vul een meet-ID in om Google Analytics aan te zetten.' ),
+		'code'  => array( 'error', 'Niet opgeslagen: kies de nieuwe of de oude Google-code.' ),
 		'kleur' => array( 'error', 'Niet opgeslagen: vul de achtergrondkleur in als #rrggbb, of laat het veld leeg.' ),
 	);
 }
@@ -800,6 +833,7 @@ function mm_cookie_opslaan() {
 
 	$id    = isset( $_POST['mm_cookie_ga_id'] ) ? sanitize_text_field( wp_unslash( $_POST['mm_cookie_ga_id'] ) ) : '';
 	$kleur = isset( $_POST['mm_cookie_kleur'] ) ? sanitize_text_field( wp_unslash( $_POST['mm_cookie_kleur'] ) ) : '';
+	$code  = isset( $_POST['mm_cookie_ga_code'] ) ? sanitize_text_field( wp_unslash( $_POST['mm_cookie_ga_code'] ) ) : '';
 	$ga    = ! empty( $_POST['mm_cookie_ga'] );
 
 	if ( '' !== $id && ! mm_cookie_meet_id_geldig( $id ) ) {
@@ -807,6 +841,9 @@ function mm_cookie_opslaan() {
 	}
 	if ( $ga && '' === $id ) {
 		mm_cookie_terug( 'leeg' );
+	}
+	if ( ! mm_cookie_ga_code_geldig( $code ) ) {
+		mm_cookie_terug( 'code' );
 	}
 	if ( '' !== $kleur && ! sanitize_hex_color( $kleur ) ) {
 		mm_cookie_terug( 'kleur' );
@@ -821,6 +858,7 @@ function mm_cookie_opslaan() {
 			'kleur'    => $kleur,
 			'ga'       => $ga,
 			'ga_id'    => $id,
+			'ga_code'  => $code,
 			'ga_wacht' => ! empty( $_POST['mm_cookie_ga_wacht'] ),
 		),
 		true
@@ -900,6 +938,10 @@ function mm_cookie_scherm() {
 	echo '<table class="form-table" role="presentation"><tbody>';
 	echo '<tr><th scope="row">Google Analytics</th><td><label><input type="checkbox" name="mm_cookie_ga" value="1"' . checked( $instellingen['ga'], true, false ) . '> Google Analytics plaatsen</label></td></tr>';
 	echo '<tr><th scope="row"><label for="mm_cookie_ga_id">Meet-ID</label></th><td><input type="text" class="regular-text" id="mm_cookie_ga_id" name="mm_cookie_ga_id" value="' . esc_attr( $instellingen['ga_id'] ) . '" placeholder="G-XXXXXXXXXX"></td></tr>';
+	echo '<tr><th scope="row">Google-code</th><td><fieldset><legend class="screen-reader-text">Google-code</legend>';
+	echo '<label><input type="radio" name="mm_cookie_ga_code" value="nieuw"' . checked( $instellingen['ga_code'], 'nieuw', false ) . '> Nieuwe Google-code (gtm.js)</label><br>';
+	echo '<label><input type="radio" name="mm_cookie_ga_code" value="config"' . checked( $instellingen['ga_code'], 'config', false ) . '> Oude Google-code (gtag.js met config)</label>';
+	echo '<p class="description">Kies de vorm die Google bij deze property geeft. Bestaande sites kunnen op de oude blijven.</p></fieldset></td></tr>';
 	echo '<tr><th scope="row">Toestemming</th><td><label><input type="checkbox" name="mm_cookie_ga_wacht" value="1"' . checked( $instellingen['ga_wacht'], true, false ) . '> Wachten op toestemming</label><p class="description">Aan: laadt pas als de bezoeker analytische cookies accepteert in CookieYes. Uit: laadt altijd, meteen.</p></td></tr>';
 	echo '</tbody></table>';
 

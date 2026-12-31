@@ -4,9 +4,11 @@ Overdrachtsplek voor elke sessie (Claude Code, Claude-chat, Codex). Kort houden:
 
 ## Nu actief
 
-Laatste release: v1.42.0 (31 december 2026): de Formuliermonitor maakt verschil tussen één geweigerd bericht en een storing. Getest op een echte site met Elementor Pro 4.4.5, met een echt formulier en een nagebootste weigering (550 op `DATA END`): één weigering, de dagcap, 3 weigeringen achter elkaar, hersteld en de link naar de inzending. Nog niet getest: een echte weigering door een mailserver, en de terugvalverbinding van de betaalde ASE.
+Laatste release: v1.43.0 (31 december 2026): het onderdeel Google Analytics van Cookies kan ook de nieuwe Google-code plaatsen (`gtm.js`, zonder config). Getest op een echte site met CookieYes en LiteSpeed Cache: vóór toestemming en na afwijzen geen verzoek naar Google, na accepteren `gtm.js` en precies één `page_view`, het script blijft inline (ook uit de cache), geen dubbele tag naast een losse wachtcode, en de cache wordt na opslaan geleegd. De terugval voor een bestaande site zonder `ga_code` is op die site nagebootst: oude code, en de stand is gelijk aan die van vóór 1.43.0. Nog niet gezien op een tweede site die echt bijwerkt.
 
-v1.41.0: nieuwe module Cookies: video en Analytics na toestemming (standaard uit), samen met CookieYes. Getest op twee echte sites: YouTube met CookieYes in cloud mode en losse code, en Vimeo (met en zonder autoplay) met LiteSpeed Cache, uitgestelde scripts en gastmodus, ingelogd en uitgelogd uit de cache. Nog niet getest op een echte site: het onderdeel Google Analytics in combinatie met LiteSpeed Cache, en de Video Playlist.
+v1.42.0: de Formuliermonitor maakt verschil tussen één geweigerd bericht en een storing. Getest op een echte site met Elementor Pro 4.4.5, met een echt formulier en een nagebootste weigering (550 op `DATA END`): één weigering, de dagcap, 3 weigeringen achter elkaar, hersteld en de link naar de inzending. Nog niet getest: een echte weigering door een mailserver, en de terugvalverbinding van de betaalde ASE.
+
+v1.41.0: nieuwe module Cookies: video en Analytics na toestemming (standaard uit), samen met CookieYes. Getest op twee echte sites: YouTube met CookieYes in cloud mode en losse code, en Vimeo (met en zonder autoplay) met LiteSpeed Cache, uitgestelde scripts en gastmodus, ingelogd en uitgelogd uit de cache. Daarna ook getest: Google Analytics (oude code) met LiteSpeed Cache en de Video Playlist.
 
 v1.40.0 (Kleurprofiel P3 naar sRGB): nog niet getest met een echte HEIC van een iPhone, en op een host helemaal zonder Imagick.
 
@@ -14,11 +16,10 @@ v1.37.0, v1.38.0, v1.39.0 en v1.39.1 zijn nog niet op een echte site getest.
 
 ## Volgende stap
 
-1. Bij de eerste site met LiteSpeed Cache waar het onderdeel Google Analytics van Cookies aan gaat: controleren dat het Analytics-script inline blijft en na toestemming precies één `page_view` stuurt.
-2. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
-3. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
-4. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
-5. Op een site waar de twijfelmail aan staat in de gaten houden of berichten met het sjabloon "Hi {Domein} {Extensie} team" nu met reden `noemt eigen domeinnaam` in de log komen, en of er geen echte berichten onterecht tussen zitten.
+1. Op de site met de USP-balk (template via shortcode boven de vouw) nakijken: `elementor-post-N-css` staat in de head en niet nog een keer onderaan, de widgetstijlen van icon-box ook in de head, en de statusregel op het tabblad Snelheid noemt het template. Daarna desktop-CLS vóór en na meten in PageSpeed. Ook één keer met de CSS-printmethode van Elementor op intern.
+2. Op een site met het logo in header, footer en popup nakijken dat alleen het headerlogo `loading="eager"` en `skip-lazy` heeft (eerst de cache van Elementor en LiteSpeed legen).
+3. Op een site met Custom Fonts Lettertype voorladen aanzetten (met het vinkje voor de kop als de kop verspringt) en vóór en na meten op desktop en mobiel.
+4. Op een site waar de twijfelmail aan staat in de gaten houden of berichten met het sjabloon "Hi {Domein} {Extensie} team" nu met reden `noemt eigen domeinnaam` in de log komen, en of er geen echte berichten onterecht tussen zitten.
 
 ## Gepland
 
@@ -44,4 +45,4 @@ Deze staan niet opnieuw ter discussie.
 
 Geen.
 
-Laatst bijgewerkt: 31 december 2026, Claude Code (v1.42.0 uitgebracht)
+Laatst bijgewerkt: 31 december 2026, Claude Code (v1.43.0 uitgebracht)

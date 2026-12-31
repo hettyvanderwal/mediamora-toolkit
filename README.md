@@ -279,18 +279,24 @@ add_filter( 'mm_cookie_video_teksten', function ( $teksten ) {
 ### Google Analytics
 
 - Alleen Google Analytics 4. Het meet-ID moet `G-` met hoofdletters en cijfers zijn.
-- Vinkje **Wachten op toestemming** (standaard aan): `gtag/js` laadt pas als `analytics` op `yes` staat. Op de pagina waarop iemand accepteert gaat meteen één `page_view` weg. Staat daar ook een tegengehouden video en herlaadt de pagina, dan telt alleen de weergave na het herladen.
+- Keuze **Google-code**, opgeslagen als `ga_code`. Kies de vorm die Google bij de property geeft:
+  - `nieuw`: `gtm.js?id=G-...` met `gtag('js')`, zonder `gtag('config')`. Dit is de standaardcode van Google sinds 2026. Het blijft een meet-ID, geen GTM-container.
+  - `config`: `gtag/js?id=G-...` met `gtag('js')` en `gtag('config')`, de oude code. Die blijft volgens Google werken.
+  - De module mengt ze nooit, want `gtm.js` samen met `gtag('config')` wordt niet ondersteund. Bronnen: [Tag Manager Help](https://support.google.com/tagmanager/answer/4620708) en [Google Ads Help](https://support.google.com/google-ads/answer/12985952).
+  - Ontbreekt `ga_code` of klopt de waarde niet, dan geldt `config` als er een geldig meet-ID is opgeslagen en anders `nieuw`. Sites van voor 1.43.0 houden dus de oude code.
+- De volgorde is steeds `dataLayer`, `gtag`, `gtag('js')` (en bij de oude vorm `gtag('config')`), en dan het script.
+- Vinkje **Wachten op toestemming** (standaard aan): het script van Google laadt pas als `analytics` op `yes` staat. Op de pagina waarop iemand accepteert gaat meteen één `page_view` weg. Staat daar ook een tegengehouden video en herlaadt de pagina, dan telt alleen de weergave na het herladen.
 - CookieYes houdt scripts van Google tegen zolang zijn eigen keuze niet is opgeslagen. De module wacht daarom na het event hooguit een seconde op de cookie.
-- Geen `data-cookieyes`: CookieYes zet bij accepteren alleen een `src` terug, waardoor een inline loader nooit start.
-- Vinkje uit: de gewone gtag in de head.
+- Geen `data-cookieyes`: CookieYes zet bij accepteren alleen een `src` terug, waardoor een inline loader nooit start. De blokkeerlijst van CookieYes noemt vaak alleen `gtag/js` en niet `gtm.js`; de module leunt daar niet op.
+- Vinkje uit: de tag staat meteen in de head.
 - Vinkje aan zonder CookieYes: Analytics laadt nooit, met een melding in het scherm en in de moduletabel.
-- Staat er al een script met hetzelfde meet-ID op de pagina, ook uitgesteld of als losse wachtcode, dan voegt de module niets toe.
+- Staat er al een script met hetzelfde meet-ID op de pagina, in de oude of de nieuwe vorm, ook uitgesteld of als losse wachtcode, dan voegt de module niets toe. Een GTM-container met een `GTM-`ID telt niet mee.
 
 ### Losse code en caches
 
 - Het scherm waarschuwt, met titel en bewerklink, voor gepubliceerde Elementor Custom Code en actieve head-, body- en footercode in ASE met `googletagmanager.com`, `cookieyes_consent_update` of `mm-yt-melding`, en voor Site Kit als dat de Analytics-tag plaatst. Er wordt niets gewijzigd.
 - Inline scripts hebben `data-no-defer="1"` en `data-no-optimize="1"`. Niets in wp-admin, de Elementor-editor, de preview van Elementor en het voorbeeld van een concept.
-- Opslag: `mm_cookie_toestemming` (instellingen) en `mm_toolkit_cookie_toestemming_stand` (wat er nu werkt). Verandert die stand, ook door CookieYes aan of uit te zetten, dan wordt de LiteSpeed-cache geleegd, en bij het aan- of uitgaan van Video ook de element cache van Elementor.
+- Opslag: `mm_cookie_toestemming` (instellingen) en `mm_toolkit_cookie_toestemming_stand` (wat er nu werkt). Verandert die stand, ook door een andere Google-code te kiezen of CookieYes aan of uit te zetten, dan wordt de LiteSpeed-cache geleegd, en bij het aan- of uitgaan van Video ook de element cache van Elementor.
 
 ## Instagram-feed
 
@@ -797,6 +803,14 @@ Verwijderen via Plugins ruimt alles op: de opties en transients van de toolkit e
 De user meta `mm_verloopt_op` en `mm_overdragen_aan` blijven altijd staan. Worden ze weggehaald en wordt de toolkit daarna opnieuw geïnstalleerd, bijvoorbeeld om een zip te vervangen, dan worden tijdelijke accounts stil vaste accounts. Ook `_mm_p3_omgezet` op bijlagen blijft staan: die bestanden zijn blijvend omgerekend.
 
 ## Wijzigingen
+
+### 1.43.0
+
+- Cookies: het onderdeel Google Analytics kan nu ook de nieuwe standaardcode van Google plaatsen (`gtm.js` met het meet-ID, zonder `gtag('config')`), met en zonder wachten op toestemming. Keuze onder Instellingen > Cookies. Zie "Google Analytics" bij "Cookies: video en Analytics na toestemming".
+- Bestaande sites met een meet-ID houden de oude code (`gtag/js` met config), en de update leegt daar geen caches. Zonder opgeslagen meet-ID staat de keuze op de nieuwe code.
+- Zonder "Wachten op toestemming" staat het inline script nu vóór het script van Google in plaats van erna, bij beide vormen. Dat laadt `async`, dus voor de meting maakt het niet uit.
+- De controle op een dubbele tag in de browser herkent ook `gtm.js` met hetzelfde meet-ID. Een GTM-container met een `GTM-`ID telt niet als dezelfde tag.
+- Testgevallen in `tests/cookie-toestemming.php` en `tests/cookie-toestemming-toolkit.php`.
 
 ### 1.42.0
 

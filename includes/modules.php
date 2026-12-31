@@ -381,7 +381,7 @@ function mm_toolkit_modules() {
 		// Kit en verschilt per site. Het eigen scherm zoekt die op en meldt hem.
 		'cookie_toestemming' => array(
 			'naam'            => 'Cookies: video en Analytics na toestemming',
-			'uitleg'          => 'Werkt samen met CookieYes en heeft twee onderdelen die los aan en uit kunnen onder Instellingen > Cookies. Video: de Elementor-widgets Video (YouTube en Vimeo) en Video Playlist laden pas als de bezoeker alle cookies accepteert. Tot die tijd staat er een melding op het videovlak met een knop naar de cookie-instellingen. Google Analytics: plaatst de tag van Google Analytics 4 en wacht daarmee, als je dat wilt, op toestemming voor analytische cookies. De keuze valt in de browser, dus paginacache blijft werken. Waarschuwt voor losse code die hetzelfde doet. Bij aan- of uitzetten worden de caches geleegd.',
+			'uitleg'          => 'Werkt samen met CookieYes en heeft twee onderdelen die los aan en uit kunnen onder Instellingen > Cookies. Video: de Elementor-widgets Video (YouTube en Vimeo) en Video Playlist laden pas als de bezoeker alle cookies accepteert. Tot die tijd staat er een melding op het videovlak met een knop naar de cookie-instellingen. Google Analytics: plaatst de tag van Google Analytics 4, in de nieuwe (gtm.js) of de oude vorm (gtag.js met config), en wacht daarmee, als je dat wilt, op toestemming voor analytische cookies. De keuze valt in de browser, dus paginacache blijft werken. Waarschuwt voor losse code die hetzelfde doet. Bij aan- of uitzetten worden de caches geleegd.',
 			'bestand'         => 'cookie-toestemming.php',
 			'standaard'       => false,
 			'losse_mu'        => '',

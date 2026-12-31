@@ -31,6 +31,8 @@ $scenarios = array(
 	'blijft_aan'       => array( true, $video, 'video|', null, true, true, false, false ),
 	'andere_kleur'     => array( true, $video + array( 'kleur' => '#000000' ), 'video|', null, true, true, false, true ),
 	'ga_aangezet'      => array( true, $ga, '', null, true, true, false, true ),
+	'ga_bestaand'      => array( true, $ga, '|G-TEST123456', null, true, true, false, false ),
+	'ga_andere_code'   => array( true, $ga + array( 'ga_code' => 'nieuw' ), '|G-TEST123456', null, true, true, false, true ),
 	'zonder_litespeed' => array( true, $video, '', null, false, true, true, false ),
 	'deactiveren'      => array( true, $video, 'video|', null, true, true, false, false ),
 );
